@@ -1482,7 +1482,7 @@ textarea {
 
   body.arc-study-open .admin-content {
     padding: 0;
-    background: rgba(255, 255, 255, 0.08);
+    background: #ffffff;
   }
 
   body.arc-study-open .arc-exam-print-panel {

@@ -2761,7 +2761,48 @@ design (22px card radius, `rgba(255,255,255,.08)` surfaces, 44px white pill butt
   (695,346 B, `.menu-tile` ×140, `.page-header .eyebrow` ×40).
 - Commit `63d2177`, pushed to master.
 
+### phase 2 — the real cause of the "still white" workspace
+
+User follow-up: "ui 레이아웃 바꾼거 맞아? 여전히 바탕화면이 하얗잖아. 대시보드나 매출통계
+레이아웃을 닮아가라니까?" — phase 1 only touched scoped styles, so something global had to be
+paintng the workspace.
+
+- **Root cause**: `src/assets/arc-theme.css` (1,300 lines, imported at `src/main.js:3`) was a
+  second, *global* ARC skin written for a light "operations desk" — white surfaces, dark ink,
+  `color-scheme: light`. Every rule was prefixed `.admin-content.arc-mode:not(#arc)`; `:not(#arc)`
+  always matches but adds an id to the specificity (120), so it beat all 28 scoped dark palettes
+  (`.class[data-v-x]` = 20) without a single `!important`. That is why phase 1 changed nothing on
+  screen.
+- **Fix 1 — dark tokens**: the `--arc-*` token block, the page gradient (`#101a2e` → `#0b1220`),
+  `color-scheme: dark`, `--arc-shadow` and ~20 hardcoded literals were remapped to the dashboard /
+  sales palette (`#c7d2fe` accent, `rgba(255,255,255,.08)` glass, indigo focus rings, white pill
+  primary buttons). `--arc-radius` 14px → 22px to match `.panel-card`.
+- **Fix 2 — `@layer arc-skin`**: the whole file now lives in a cascade layer. Unlayered author
+  styles always beat layered ones, so every scoped view style wins the skin regardless of
+  specificity. The skin became the *fallback* layer for the class families `_arc-ui.scss` does not
+  cover (`.calendar-cell`, `.kpi-*`, `.payment-table`, `.view-tab`, `.filter-chip`, …).
+- **Fix 3 — printable sheets**: the old `* { color: var(--arc-ink) }` safety net (specificity 120)
+  would have repainted `.guide-sheet` / `.paper-sheet` white-on-white. It was removed (ink is
+  inherited from the workspace root instead) and, because several inner families (표 · 태그 ·
+  안내 박스) are styled *only* by the skin, the light token set is re-declared on both sheet roots
+  **outside** the layer — so those families keep resolving to the paper palette by inheritance.
+- **Fix 4 — phase-1 collateral damage**: `theme.js` had also rewritten the `@media print` page
+  backgrounds in `AdminArcTrainingGuideView` / `AdminArcVerbalPaperView` / `ArcExamPrintPanel` to
+  `rgba(255,255,255,.08)` and one `color: #ffffff`. All six declarations restored to
+  `#ffffff` / `#111827` so printing a guide or a paper is not a grey wash.
+- `AdminArcStockView.vue`: `.grade-legend-head h2` was still `#1e3a8a` (dark navy on a dark legend
+  card, previously masked by the forced white ink) → `#bfdbfe`.
+
+Verification: `npx vue-cli-service lint --no-fix` → **0 errors**; `npm run build` → **success**
+(`dist/css/app.9fb5f3c0.css` 679.97 KiB / 71.0 KiB gzip). Built CSS inspected: `@layer arc-skin`
+wraps exactly bytes 14 682–51 686, the sheet token block sits at 51 687 (outside the layer),
+`#f7f9fd` count 0 and `#eef2f8` count 1 (the sheet restore only).
+
 ### gotcha for later
+There are **two** ARC theme layers: `src/scss/_arc-ui.scss` (scoped, per view) and
+`src/assets/arc-theme.css` (global, now inside `@layer arc-skin`). When an ARC screen "ignores" a
+style, check which layer owns the class first — and remember printable sheets must keep the light
+token set.
 When adding an ARC screen, style it with the shared partial and keep **view-specific** rules
 short — do not re-declare `.panel`, `.summary-card`, `.preset-button`, `.field` or
 `.page-header` primitives in the view, or the duplicate (later in source order) wins.

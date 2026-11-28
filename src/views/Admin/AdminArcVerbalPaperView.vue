@@ -870,7 +870,7 @@ export default {
 
   body.arc-verbal-paper-open .admin-content {
     padding: 0;
-    background: rgba(255, 255, 255, 0.08);
+    background: #ffffff;
   }
 
   body.arc-verbal-paper-open .admin-arc-verbal-paper-view {

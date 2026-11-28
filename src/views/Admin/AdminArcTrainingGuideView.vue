@@ -1924,13 +1924,13 @@ onUnmounted(() => {
   }
 
   body.arc-guide-open {
-    background: rgba(255, 255, 255, 0.08) !important;
+    background: #ffffff !important;
   }
 
   body.arc-guide-open .admin-layout {
     display: block !important;
-    background: rgba(255, 255, 255, 0.08) !important;
-    color: #ffffff !important;
+    background: #ffffff !important;
+    color: #111827 !important;
     color-scheme: light !important;
     min-height: auto !important;
   }
@@ -1950,7 +1950,7 @@ onUnmounted(() => {
 
   body.arc-guide-open .admin-content {
     padding: 0 !important;
-    background: rgba(255, 255, 255, 0.08) !important;
+    background: #ffffff !important;
   }
 
   body.arc-guide-open .guide-sheet {

@@ -846,7 +846,7 @@ onMounted(loadItems);
     margin: 0;
     font-size: 14px;
     font-weight: 800;
-    color: #1e3a8a;
+    color: #bfdbfe;
   }
 }
 

@@ -1,61 +1,65 @@
 /* ═══════════════════════════════════════════════════════════════════════
-   ARC SAFETY — operations dashboard skin
+   ARC SAFETY — operations dashboard skin (dark)
    -----------------------------------------------------------------------
    Applied only inside <main class="admin-content arc-mode"> (see AdminLayout).
-   The dark app shell (sidebar · topbar) stays as it is; the ARC workspace
-   becomes a light "operations desk" so dense tables and long forms stay
-   readable all day.
+   The ARC workspace copies the 운영 대시보드 / 매출 통계 look: the same
+   #0b1220 shell, the same glass cards — rgba(255,255,255,.08) on
+   rgba(255,255,255,.12) borders — and white ink, so the app shell and the
+   content never clash.
 
-   Every rule is prefixed with
-       .admin-content.arc-mode:not(#arc)
-   :not(#arc) always matches but adds an id to the specificity, so the skin
-   wins over each view's scoped rules (.class[data-v-x] = 0,2,0) without a
-   single !important and without depending on stylesheet order.
+   The whole sheet lives in @layer arc-skin. Unlayered author styles always
+   beat layered ones, so every ARC view's scoped styles (its own palette and,
+   above all, the paper-white 인쇄용 지면 .guide-sheet / .paper-sheet) win this
+   file. The skin is the fallback layer for the class families the shared
+   src/scss/_arc-ui.scss does not cover, so it no longer needs specificity
+   hacks — .admin-content.arc-mode:not(#arc) is kept only as a scope guard.
    ═══════════════════════════════════════════════════════════════════════ */
 
+@layer arc-skin {
+
 .admin-content.arc-mode {
-  --arc-page: #eef2f8;
-  --arc-surface: #ffffff;
-  --arc-surface-2: #f8fafc;
-  --arc-surface-3: #f1f5f9;
-  --arc-line: #e2e8f0;
-  --arc-line-2: #cbd5e1;
-  --arc-ink: #111c2e;
-  --arc-ink-2: #41506a;
-  --arc-ink-3: #5a6780;
-  --arc-brand: #b45309;
-  --arc-brand-2: #f59e0b;
-  --arc-brand-soft: #fff7ed;
-  --arc-brand-line: #fed7aa;
-  --arc-ok: #047857;
-  --arc-ok-bg: #ecfdf5;
-  --arc-ok-line: #a7f3d0;
-  --arc-warn: #b45309;
-  --arc-warn-bg: #fffbeb;
-  --arc-warn-line: #fde68a;
-  --arc-danger: #b91c1c;
-  --arc-danger-bg: #fef2f2;
-  --arc-danger-line: #fecaca;
-  --arc-info: #1d4ed8;
-  --arc-info-bg: #eff6ff;
-  --arc-info-line: #bfdbfe;
-  --arc-violet: #6d28d9;
-  --arc-violet-bg: #f5f3ff;
-  --arc-violet-line: #ddd6fe;
-  --arc-radius: 14px;
-  --arc-shadow: 0 1px 2px rgba(16, 32, 56, 0.05), 0 10px 26px rgba(16, 32, 56, 0.06);
+  --arc-page: #0b1220;
+  --arc-surface: rgba(255, 255, 255, 0.08);
+  --arc-surface-2: rgba(255, 255, 255, 0.05);
+  --arc-surface-3: rgba(255, 255, 255, 0.06);
+  --arc-line: rgba(255, 255, 255, 0.12);
+  --arc-line-2: rgba(255, 255, 255, 0.2);
+  --arc-ink: #ffffff;
+  --arc-ink-2: rgba(255, 255, 255, 0.72);
+  --arc-ink-3: rgba(255, 255, 255, 0.6);
+  --arc-brand: #c7d2fe;
+  --arc-brand-2: #818cf8;
+  --arc-brand-soft: rgba(99, 102, 241, 0.18);
+  --arc-brand-line: rgba(129, 140, 248, 0.45);
+  --arc-ok: #6ee7b7;
+  --arc-ok-bg: rgba(52, 211, 153, 0.16);
+  --arc-ok-line: rgba(52, 211, 153, 0.4);
+  --arc-warn: #fcd34d;
+  --arc-warn-bg: rgba(251, 191, 36, 0.16);
+  --arc-warn-line: rgba(251, 191, 36, 0.4);
+  --arc-danger: #fca5a5;
+  --arc-danger-bg: rgba(248, 113, 113, 0.16);
+  --arc-danger-line: rgba(248, 113, 113, 0.4);
+  --arc-info: #93c5fd;
+  --arc-info-bg: rgba(96, 165, 250, 0.16);
+  --arc-info-line: rgba(96, 165, 250, 0.4);
+  --arc-violet: #c4b5fd;
+  --arc-violet-bg: rgba(139, 92, 246, 0.18);
+  --arc-violet-line: rgba(139, 92, 246, 0.45);
+  --arc-radius: 22px;
+  --arc-shadow: 0 18px 42px rgba(0, 0, 0, 0.26);
 
   min-height: 100%;
-  background: linear-gradient(180deg, #f7f9fd 0%, var(--arc-page) 100%);
+  background: linear-gradient(180deg, #101a2e 0%, var(--arc-page) 100%);
   color: var(--arc-ink);
-  color-scheme: light;
+  color-scheme: dark;
 }
 
-/* Base ink: every element inside the workspace starts from dark ink. Declared
-   before the component rules below so their (higher) specificity refines it. */
-.admin-content.arc-mode:not(#arc) * {
-  color: var(--arc-ink);
-}
+/* Base ink: every element inherits the workspace ink from the root above, so a
+   view or a printable paper sheet that declares its own colour keeps it. There
+   is deliberately no `* { color: … }` safety net here — at :not(#arc)
+   specificity it would beat every scoped rule (0,2,0) and repaint the white
+   인쇄용 지면 (.guide-sheet / .paper-sheet) white-on-white. */
 
 /* ── 1. Page shell & header band ─────────────────────────────────────── */
 
@@ -223,7 +227,7 @@
   border: 1px solid var(--arc-line);
   border-radius: 12px;
   background: var(--arc-surface);
-  box-shadow: 0 1px 2px rgba(16, 32, 56, 0.04);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 
 .admin-content.arc-mode:not(#arc) .summary-card::before,
@@ -342,7 +346,7 @@
   line-height: 1.6;
   vertical-align: top;
   color: var(--arc-ink-2);
-  border-bottom: 1px solid #eef2f7;
+  border-bottom: 1px solid var(--arc-line);
 }
 
 .admin-content.arc-mode:not(#arc) .data-table tbody tr:last-child td,
@@ -353,7 +357,7 @@
 
 .admin-content.arc-mode:not(#arc) .data-table tbody tr:nth-child(even),
 .admin-content.arc-mode:not(#arc) .admin-table tbody tr:nth-child(even) {
-  background: #fbfcfe;
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .admin-content.arc-mode:not(#arc) .data-table tbody tr:hover,
@@ -422,16 +426,16 @@
 .admin-content.arc-mode:not(#arc) textarea:focus {
   outline: none;
   border-color: var(--arc-brand-2);
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.28);
 }
 
 .admin-content.arc-mode:not(#arc) select option {
-  color: #111c2e;
-  background: #ffffff;
+  color: #ffffff;
+  background: #131c31;
 }
 
 .admin-content.arc-mode:not(#arc) ::placeholder {
-  color: #94a3b8;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .admin-content.arc-mode:not(#arc) .inline-input,
@@ -497,10 +501,10 @@
 .admin-content.arc-mode:not(#arc) .code-button.active,
 .admin-content.arc-mode:not(#arc) .scope-button.active,
 .admin-content.arc-mode:not(#arc) .item-button.active {
-  color: #7c2d12;
-  background: #ffedd5;
+  color: #e0e7ff;
+  background: rgba(99, 102, 241, 0.22);
   border-color: var(--arc-brand-2);
-  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.4);
 }
 
 .admin-content.arc-mode:not(#arc) .choice.active *,
@@ -558,10 +562,10 @@
 .admin-content.arc-mode:not(#arc) .primary-button,
 .admin-content.arc-mode:not(#arc) .create-button,
 .admin-content.arc-mode:not(#arc) .edit-button {
-  color: #ffffff;
-  background: linear-gradient(180deg, #d97706, #b45309);
-  border-color: #b45309;
-  box-shadow: 0 6px 14px rgba(180, 83, 9, 0.22);
+  color: #111827;
+  background: #ffffff;
+  border-color: #ffffff;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
 }
 
 .admin-content.arc-mode:not(#arc) .primary-button *,
@@ -573,9 +577,9 @@
 .admin-content.arc-mode:not(#arc) .primary-button:hover,
 .admin-content.arc-mode:not(#arc) .create-button:hover,
 .admin-content.arc-mode:not(#arc) .edit-button:hover {
-  color: #ffffff;
-  background: linear-gradient(180deg, #b45309, #92400e);
-  border-color: #92400e;
+  color: #111827;
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(255, 255, 255, 0.88);
 }
 
 .admin-content.arc-mode:not(#arc) .danger-button,
@@ -598,8 +602,8 @@
 .admin-content.arc-mode:not(#arc) .preset-button.danger:hover,
 .admin-content.arc-mode:not(#arc) .remove-button:hover {
   color: #ffffff;
-  background: var(--arc-danger);
-  border-color: var(--arc-danger);
+  background: rgba(239, 68, 68, 0.9);
+  border-color: rgba(239, 68, 68, 0.9);
 }
 
 .admin-content.arc-mode:not(#arc) .text-button,
@@ -631,8 +635,8 @@
 .admin-content.arc-mode:not(#arc) .link-button:hover,
 .admin-content.arc-mode:not(#arc) .text-button:hover,
 .admin-content.arc-mode:not(#arc) .inline-button:hover {
-  color: #92400e;
-  background: #ffedd5;
+  color: #e0e7ff;
+  background: rgba(99, 102, 241, 0.26);
   border-color: var(--arc-brand-2);
 }
 
@@ -664,8 +668,8 @@
 .admin-content.arc-mode:not(#arc) .filter-chip.active,
 .admin-content.arc-mode:not(#arc) .filter-chip.on,
 .admin-content.arc-mode:not(#arc) .data-tab.active {
-  color: #7c2d12;
-  background: #ffedd5;
+  color: #e0e7ff;
+  background: rgba(99, 102, 241, 0.22);
   border-color: var(--arc-brand-2);
 }
 
@@ -1035,7 +1039,7 @@
   padding: 1px 5px;
   font-size: 11.5px;
   color: inherit;
-  background: rgba(17, 28, 46, 0.07);
+  background: rgba(255, 255, 255, 0.12);
   border-radius: 5px;
 }
 
@@ -1153,7 +1157,7 @@
 .admin-content.arc-mode:not(#arc) .calendar-cell.muted,
 .admin-content.arc-mode:not(#arc) .day-cell.muted,
 .admin-content.arc-mode:not(#arc) .calendar-cell.disabled {
-  color: #a3b0c2;
+  color: rgba(255, 255, 255, 0.35);
   background: var(--arc-surface-2);
 }
 
@@ -1163,7 +1167,7 @@
 .admin-content.arc-mode:not(#arc) .day-cell.today {
   border-color: var(--arc-brand-2);
   background: var(--arc-brand-soft);
-  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.4);
 }
 
 .admin-content.arc-mode:not(#arc) .day-cell.callable {
@@ -1227,7 +1231,7 @@
 }
 
 .admin-content.arc-mode:not(#arc) .pagination button.active {
-  color: #ffffff;
+  color: #111827;
   background: var(--arc-brand);
   border-color: var(--arc-brand);
 }
@@ -1254,14 +1258,14 @@
 
 .admin-content.arc-mode:not(#arc) mark {
   padding: 0 3px;
-  color: #7c2d12;
-  background: #fde68a;
+  color: #fde68a;
+  background: rgba(251, 191, 36, 0.18);
   border-radius: 4px;
 }
 
 .admin-content.arc-mode:not(#arc) ::selection {
-  color: #111c2e;
-  background: #fcd34d;
+  color: #ffffff;
+  background: rgba(99, 102, 241, 0.55);
 }
 
 .admin-content.arc-mode:not(#arc) ::-webkit-scrollbar {
@@ -1270,7 +1274,7 @@
 }
 
 .admin-content.arc-mode:not(#arc) ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: rgba(255, 255, 255, 0.24);
   border: 2px solid transparent;
   border-radius: 999px;
   background-clip: content-box;
@@ -1296,4 +1300,49 @@
   .admin-content.arc-mode:not(#arc) .form-card {
     padding: 13px 14px;
   }
+}
+
+} /* @layer arc-skin */
+
+/* ─────────────────────────────────────────────────────────────────────────
+   인쇄용 지면(.guide-sheet · .paper-sheet)은 종이입니다.
+   The two printable documents are authored light-on-white by their own views,
+   but plenty of their inner class families (표 · 명함 태그 · 안내 박스) are only
+   styled by the skin above. Restoring the light token set on the sheet root —
+   outside the layer, so it wins by inheritance — keeps every one of those
+   families printing the way it did before the dark conversion.
+   ───────────────────────────────────────────────────────────────────────── */
+.guide-sheet,
+.paper-sheet {
+  --arc-page: #eef2f8;
+  --arc-surface: #ffffff;
+  --arc-surface-2: #f8fafc;
+  --arc-surface-3: #f1f5f9;
+  --arc-line: #e2e8f0;
+  --arc-line-2: #cbd5e1;
+  --arc-ink: #111c2e;
+  --arc-ink-2: #41506a;
+  --arc-ink-3: #5a6780;
+  --arc-brand: #b45309;
+  --arc-brand-2: #f59e0b;
+  --arc-brand-soft: #fff7ed;
+  --arc-brand-line: #fed7aa;
+  --arc-ok: #047857;
+  --arc-ok-bg: #ecfdf5;
+  --arc-ok-line: #a7f3d0;
+  --arc-warn: #b45309;
+  --arc-warn-bg: #fffbeb;
+  --arc-warn-line: #fde68a;
+  --arc-danger: #b91c1c;
+  --arc-danger-bg: #fef2f2;
+  --arc-danger-line: #fecaca;
+  --arc-info: #1d4ed8;
+  --arc-info-bg: #eff6ff;
+  --arc-info-line: #bfdbfe;
+  --arc-violet: #6d28d9;
+  --arc-violet-bg: #f5f3ff;
+  --arc-violet-line: #ddd6fe;
+  --arc-radius: 14px;
+  --arc-shadow: 0 1px 2px rgba(16, 32, 56, 0.05), 0 10px 26px rgba(16, 32, 56, 0.06);
+  color-scheme: light;
 }
