@@ -606,6 +606,8 @@ watch(
   background: #0b1220;
   color: #fff;
   color-scheme: dark;
+  /* #app의 가운데 정렬을 상속받지 않도록 관리자 화면은 왼쪽 정렬을 기본으로 둡니다. */
+  text-align: left;
 }
 
 .admin-sidebar {

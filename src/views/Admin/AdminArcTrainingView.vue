@@ -2590,4 +2590,40 @@ onMounted(() => {
     grid-column: span 1;
   }
 }
+
+@media (max-width: 560px) {
+  .admin-arc-training-view {
+    padding: 12px;
+  }
+
+  .calendar-weekhead,
+  .calendar-grid {
+    gap: 3px;
+  }
+
+  .calendar-weekhead span {
+    font-size: 10px;
+  }
+
+  .calendar-cell {
+    min-height: 56px;
+    padding: 4px 3px;
+    border-radius: 8px;
+  }
+
+  .day-number,
+  .cell-chips .chip {
+    font-size: 9px;
+  }
+
+  .cell-chips {
+    gap: 2px;
+    margin-top: 2px;
+  }
+
+  .cell-chips .chip {
+    padding: 1px 3px;
+    border-radius: 4px;
+  }
+}
 </style>

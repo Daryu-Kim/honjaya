@@ -811,30 +811,174 @@ onUnmounted(() => {
   background: rgba(22, 59, 43, 0.68);
 }
 
+/* 선택된 사이드바 메뉴는 화면 폭과 관계없이 같은 색으로 보여 줍니다.
+   (예전 흰색 알약 배경이 모바일에서만 어둡게 바뀌어 어긋나 보이던 문제) */
+#app .admin-sidebar .nav-button {
+  border-color: rgba(246, 198, 106, 0.18);
+  background: rgba(255, 247, 223, 0.06);
+}
+
+#app .admin-sidebar .nav-button.active {
+  border-color: rgba(246, 198, 106, 0.86);
+  background: linear-gradient(
+    135deg,
+    rgba(246, 198, 106, 0.18),
+    rgba(90, 24, 54, 0.42)
+  );
+  color: var(--user-ember);
+  box-shadow: inset 4px 0 0 var(--user-ember), 0 12px 28px rgba(0, 0, 0, 0.24);
+}
+
+#app .admin-sidebar .nav-button.active .nav-button-main span {
+  color: rgba(255, 247, 223, 0.76);
+}
+
 @media (max-width: 1100px) {
   #app .admin-sidebar {
     background: linear-gradient(180deg, #160d19 0%, #211425 52%, #101f19 100%);
     box-shadow: 26px 0 70px rgba(0, 0, 0, 0.58);
   }
+}
 
-  #app .admin-sidebar .nav-button {
-    border-color: rgba(246, 198, 106, 0.18);
-    background: rgba(255, 247, 223, 0.06);
+/* ---------------------------------------------------------------------------
+   공통 모바일 레이아웃
+   페이지마다 따로 정의된 카드·헤더·탭 규칙을 한 곳에서 보정합니다.
+   (좁은 화면에서 가로 스크롤이 생겨 배경이 끊겨 보이던 문제 포함)
+   --------------------------------------------------------------------------- */
+
+html {
+  background: #120b16;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: #120b16;
+  overflow-x: hidden;
+}
+
+#app {
+  min-height: 100dvh;
+  background: #120b16;
+}
+
+@media (max-width: 1100px) {
+  #app .admin-sidebar {
+    padding-top: calc(24px + env(safe-area-inset-top));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
   }
 
-  #app .admin-sidebar .nav-button.active {
-    border-color: rgba(246, 198, 106, 0.86);
-    background: linear-gradient(
-      135deg,
-      rgba(246, 198, 106, 0.18),
-      rgba(90, 24, 54, 0.42)
-    );
-    color: var(--user-ember);
-    box-shadow: inset 4px 0 0 var(--user-ember), 0 12px 28px rgba(0, 0, 0, 0.24);
+  #app .admin-topbar {
+    padding-top: calc(20px + env(safe-area-inset-top));
+  }
+}
+
+@media (max-width: 900px) {
+  #app
+    :is(
+      .header-actions,
+      .panel-actions,
+      .form-actions,
+      .filter-actions,
+      .row-actions,
+      .filter-row,
+      .toolbar,
+      .tab-row,
+      .actions
+    ) {
+    flex-wrap: wrap;
   }
 
-  #app .admin-sidebar .nav-button.active .nav-button-main span {
-    color: rgba(255, 247, 223, 0.76);
+  #app :is(.summary-grid, .filter-grid, .form-grid, .field-grid, .info-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  #app :is([class$="-view"]):not(.tablet-admin-view) {
+    padding: 16px 14px calc(32px + env(safe-area-inset-bottom));
+  }
+
+  #app
+    :is(
+      .page-header,
+      .panel-head,
+      .form-header,
+      .section-head,
+      .ledger-head,
+      .header-actions,
+      .panel-actions,
+      .form-actions,
+      .filter-actions
+    ) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  #app
+    :is(
+      .filter-grid,
+      .form-grid,
+      .field-grid,
+      .info-grid,
+      .adjust-grid,
+      .stat-grid,
+      .stats-grid
+    ) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* span 2 이상을 쓰는 칸이 1열 그리드에서 가로 스크롤을 만들지 않게 합니다. */
+  #app :is(.wide, .span-2, .span-3, .span-4, .span-full) {
+    grid-column: auto;
+  }
+
+  #app :is(.table-wrap, .table-scroll, .table-container) {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #app
+    :is(
+      .tab-bar,
+      .tab-nav,
+      .tab-list,
+      .tabs,
+      .category-filter-bar,
+      .payment-method-row
+    ) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #app :is(.tab-bar, .tab-nav, .tab-list, .tabs) > * {
+    flex: 0 0 auto;
+  }
+
+  #app :is(.modal-card, .modal-panel, .dialog-card, .sheet-panel) {
+    width: 100%;
+    max-width: calc(100vw - 24px);
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+
+  /* iOS는 16px 미만 입력칸에서 화면을 확대하므로 글자를 키웁니다. */
+  #app :is(input, select, textarea) {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  #app :is([class$="-view"]):not(.tablet-admin-view) {
+    padding: 12px 12px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  #app :is(.page-header h1, .form-header h1) {
+    font-size: 22px;
+  }
+
+  #app :is(.summary-grid, .filter-grid, .form-grid, .field-grid, .info-grid) {
+    gap: 10px;
   }
 }
 </style>

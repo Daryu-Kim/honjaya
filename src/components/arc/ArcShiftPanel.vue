@@ -1100,4 +1100,30 @@ export default {
     grid-column: 1 / -1;
   }
 }
+
+@media (max-width: 560px) {
+  .weekday-row,
+  .day-grid {
+    gap: 3px;
+  }
+
+  .weekday {
+    font-size: 10px;
+  }
+
+  .day-cell {
+    min-height: 50px;
+    padding: 4px 3px;
+    border-radius: 8px;
+  }
+
+  .day-number {
+    font-size: 10px;
+  }
+
+  .entry-chip {
+    padding: 0 2px;
+    font-size: 8.5px;
+  }
+}
 </style>

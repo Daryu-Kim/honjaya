@@ -1270,4 +1270,24 @@ onUnmounted(() => {
     width: 100%;
   }
 }
+
+@media (max-width: 720px) {
+  .list-head.three,
+  .list-row.three,
+  .list-head.four,
+  .list-row.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .list-head,
+  .list-row {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .ratio-row {
+    grid-template-columns: 10px minmax(0, 1fr);
+    row-gap: 4px;
+  }
+}
 </style>

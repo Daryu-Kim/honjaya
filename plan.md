@@ -3105,6 +3105,54 @@ on the employee account.
 
 ---
 
+## 3-25. P18 — App-wide mobile layout & background cleanup (2026-11-30)
+
+User report: "모바일 대응이 안 되어 있는 UI도 있더라고 ... background나 이런것들도 이상하게
+되어있는 것들 있는거 같던데" → sweep every screen for phone-width breakage and odd backgrounds.
+
+### Audit (78 `.vue` files)
+
+* ~40 files had no `@media` block. Most are fine because their grids use
+  `repeat(auto-fit, minmax(150–200px, 1fr))`.
+* Real bugs found:
+  1. **Page-level horizontal overflow** — 26 views had flex action rows
+     (`.header-actions`, `.panel-actions`, `.form-actions`, `.row-actions`, `.filter-row`,
+     `.toolbar`, `.tab-row`, `.actions`) without `flex-wrap`, and `span 2` grid children
+     (`.wide`, `.span-2`) inside 1-column `auto-fit` grids.
+  2. **White background strip** — `html`/`body` had no background, so the overflow above
+     revealed the browser default white behind the dark shell. This is the "background 이상" bug.
+  3. **7-column calendars** (`AdminArcTrainingView .calendar-grid`, `ArcShiftPanel .day-grid`)
+     collapsed below ~420px.
+  4. **iOS input zoom** — inputs under 16px make Safari zoom and shift the layout.
+  5. **White active nav pill** (`.nav-button.active`) on desktop only; ≤1100px already used
+     the ember/gold treatment from `App.vue`, so the two widths disagreed.
+  6. **Centered admin text** — `#app { text-align: center }` leaked into the admin shell.
+  7. `AdminSalesView` list rows used hard-coded 3/4-column grids.
+
+* Not bugs (verified, left alone): wide `data-table`s (`min-width: 760–1520px`) are all inside
+  `overflow-x: auto` `.table-wrap`; `#fff` backgrounds are print sheets / paper previews /
+  gold-skinned buttons; user/customer views are mobile-first (`min-width: 768px` blocks);
+  `TabletAdminView` and its `.tab-scroll` were already responsive.
+
+### Changes
+
+* `public/index.html` — `lang="ko"`, `viewport-fit=cover`, `theme-color`.
+* `src/App.vue` — new global *공통 모바일 레이아웃* layer (page/view CSS is not touched):
+  dark `html`/`body`/`#app` background, safe-area padding, `flex-wrap` + stacked headers at
+  ≤900/720px, grids → 2 then 1 column, `span 2` reset, scrollable tab strips, full-width modals,
+  `font-size: 16px` inputs. Active sidebar item unified to ember at every width.
+* `src/layouts/AdminLayout.vue` — `.admin-layout { text-align: left }`.
+* `src/views/Admin/AdminArcTrainingView.vue`, `src/components/arc/ArcShiftPanel.vue` —
+  `@media (max-width: 560px)` calendar compression.
+* `src/views/Admin/AdminSalesView.vue` — `@media (max-width: 720px)` list rows → 2 columns.
+
+### Rule
+
+Mobile fixes go to the `App.vue` global layer first (it out-specifies every scoped view rule via
+`#app`); only add per-file media queries when a layout is structurally wrong (calendars, POS rows).
+
+---
+
 ## 4. Open questions
 
 1. ~~**₩30,000 point-redemption threshold**: before or after discount?~~ → **resolved in P5**: after discount, before point deduction.
