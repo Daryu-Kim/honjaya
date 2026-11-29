@@ -442,13 +442,13 @@ const arcMenuList = [
     color: "#e879f9",
   },
   {
-    // 직원·사장 인사카드 — 주민등록번호·건강정보가 들어 있어 총괄 전용입니다.
+    // 직원·사장 인사카드 — 주민등록번호·건강정보·문진이 있어 대표(최윤희) 계정만 봅니다.
     to: "/admin/arc/people",
     label: "인사카드",
     description: "직원·사장 기본정보·건강상태",
     matchStartsWith: "/admin/arc/people",
     permission: "arc.view",
-    directorOnly: true,
+    peopleOnly: true,
     color: "#f472b6",
   },
   {
@@ -493,6 +493,10 @@ const visibleArcMenuList = computed(() => {
 
   return arcMenuList.filter((menu) => {
     if (menu.directorOnly && !currentEmployee.value?.isArcDirector) {
+      return false;
+    }
+    // 인사카드는 총괄 중에서도 대표 계정에만 보입니다.
+    if (menu.peopleOnly && !currentEmployee.value?.canManagePeople) {
       return false;
     }
     return !menu.permission || hasPermission(menu.permission);

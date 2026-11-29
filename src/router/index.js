@@ -362,11 +362,11 @@ const routes = [
         meta: { permission: "arc.view", arcDirectorOnly: true },
       },
       {
-        // 인사카드(직원·사장 관리). 주민등록번호·건강정보가 있어 총괄 전용입니다.
+        // 인사카드(직원·사장 관리). 주민등록번호·건강정보·문진이 있어 대표(최윤희) 계정만 열 수 있습니다.
         path: "arc/people",
         name: "admin-arc-people",
         component: AdminArcPeopleView,
-        meta: { permission: "arc.view", arcDirectorOnly: true },
+        meta: { permission: "arc.view", arcPeopleOnly: true },
       },
       {
         // 구두시험 시험지·교육자용 자료 인쇄 화면. 오직 총괄만 열 수 있습니다.
@@ -488,6 +488,14 @@ router.beforeEach(async (to) => {
     if (
       to.matched.some((record) => record.meta?.arcDirectorOnly) &&
       !employee.isArcDirector
+    ) {
+      return { path: "/admin/arc" };
+    }
+
+    // 인사카드는 총괄 중에서도 대표 계정만 열 수 있습니다. (서버도 같은 기준으로 403)
+    if (
+      to.matched.some((record) => record.meta?.arcPeopleOnly) &&
+      !employee.canManagePeople
     ) {
       return { path: "/admin/arc" };
     }

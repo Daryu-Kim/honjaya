@@ -3202,6 +3202,20 @@ with the Vercel push.
 New intake items are added to `ARC_CARE_SECTIONS` only — never rename an existing `key` and never
 add a second source of truth for field lists.
 
+### Follow-up (2026-11-30, 대표 지시)
+
+* Sections now render **collapsed** except the first two (`:open="index < 2"`) with a 1..15 number
+  prefix and a "묶음 제목을 누르면 펼쳐집니다" hint, so a 95-field form is not one endless scroll.
+* The 인사카드 is now gated to the **대표(최윤희) account only**, not "any ARC director":
+  * `server/src/auth/permissions.js` — `ARC_PEOPLE_LOGIN_IDS = ["yoonhee1021"]` +
+    `canManageArcPeople(loginId)`, deliberately separate from `isArcDirector` so adding another
+    총괄 later does not silently open personnel data.
+  * `server/src/routes/api/arc.js` — `requireArcPeopleOwner` replaces `requireArcDirector` on all
+    five `/api/arc/people*` endpoints (403 "인사카드는 ARC 대표(최윤희)만 열 수 있어요.").
+  * `server/src/auth/sessions.js` — `toPublicEmployee()` returns `canManagePeople`.
+  * `src/router/index.js` — route meta `arcPeopleOnly` (+ guard redirect to `/admin/arc`);
+    `src/layouts/AdminLayout.vue` — sidebar item `peopleOnly`.
+
 ---
 
 ## 4. Open questions

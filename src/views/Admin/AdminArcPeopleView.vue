@@ -252,14 +252,19 @@
           </span>
         </div>
 
+        <p class="panel-note care-hint">
+          묶음 제목을 누르면 펼쳐집니다. 확인되는 항목부터 필요한 만큼만 적어
+          주세요.
+        </p>
+
         <details
-          v-for="section in careSections"
+          v-for="(section, index) in careSections"
           :key="section.key"
           class="care-section"
-          open
+          :open="index < 2"
         >
           <summary>
-            <strong>{{ section.title }}</strong>
+            <strong>{{ index + 1 }}. {{ section.title }}</strong>
             <small>{{ section.hint }}</small>
             <span class="care-count"
               >{{ sectionFilled(section) }}/{{ section.fields.length }}</span
@@ -926,6 +931,10 @@ export default {
   strong {
     color: #fbbf24;
   }
+}
+
+.care-hint {
+  margin: 0 0 12px;
 }
 
 .care-progress-bar {

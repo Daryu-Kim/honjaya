@@ -11,6 +11,7 @@ import { parseCookies, serializeCookie } from "./cookies.js";
 import {
   ROLE_LABELS,
   arcPermissionsForEmployee,
+  canManageArcPeople,
   isArcDirector,
   permissionsForEmployee,
 } from "./permissions.js";
@@ -88,6 +89,8 @@ export function toPublicEmployee(row) {
     permissions: permissionsForEmployee(row),
     // 응급안전관리센터 총괄 계정이면 프런트가 ARC 를 첫 화면으로 엽니다.
     isArcDirector: isArcDirector(row.login_id),
+    // 인사카드는 대표(최윤희)만 — 화면에서 메뉴·라우트를 숨기는 데 씁니다.
+    canManagePeople: canManageArcPeople(row.login_id),
     // null = 역할 기본값 사용, 배열 = 직원별 직접 설정값
     permissionOverrides: Array.isArray(row.permissions)
       ? [...row.permissions]

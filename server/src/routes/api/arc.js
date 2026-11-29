@@ -106,6 +106,7 @@ import {
 import { writeAuditLog } from "../../auth/audit.js";
 import {
   ARC_DIRECTOR_LOGIN_IDS,
+  canManageArcPeople,
   isArcDirector,
   PERMISSIONS,
 } from "../../auth/permissions.js";
@@ -449,23 +450,35 @@ export function registerArcRoutes(app) {
       deleteArcShift(request.params.shiftId, currentEmployee(request))
   );
 
-  // ── 인사카드(직원·사장 관리, ARC 대표·RN 전용) ────────────────────────
-  // 주민등록번호·건강정보가 들어 있어 총괄 외에는 열 수 없습니다.
+  // ── 인사카드(직원·사장 관리) — 대표(최윤희) 계정 전용 ────────────────
+  // 주민등록번호·건강정보·문진이 들어 있어, 총괄 계정이 늘어나도 대표 계정만 열 수 있습니다.
+  const requireArcPeopleOwner = async (request) => {
+    const employee = currentEmployee(request);
+
+    if (!canManageArcPeople(employee?.loginId)) {
+      throw new HttpError(
+        403,
+        "HJ403",
+        "인사카드는 ARC 대표(최윤희)만 열 수 있어요."
+      );
+    }
+  };
+
   app.get(
     "/api/arc/people",
-    { preHandler: [requireView, requireArcDirector] },
+    { preHandler: [requireView, requireArcPeopleOwner] },
     async (request) => listArcPeople({ keyword: (request.query || {}).keyword })
   );
 
   app.get(
     "/api/arc/people/accounts",
-    { preHandler: [requireView, requireArcDirector] },
+    { preHandler: [requireView, requireArcPeopleOwner] },
     async () => ({ accounts: await arcPeopleAccountOptions() })
   );
 
   app.get(
     "/api/arc/people/:personId",
-    { preHandler: [requireView, requireArcDirector] },
+    { preHandler: [requireView, requireArcPeopleOwner] },
     async (request) =>
       getArcPerson(request.params.personId, {
         revealResidentNo: isTruthyFlag((request.query || {}).reveal),
@@ -474,13 +487,13 @@ export function registerArcRoutes(app) {
 
   app.post(
     "/api/arc/people",
-    { preHandler: [requireView, requireArcDirector] },
+    { preHandler: [requireView, requireArcPeopleOwner] },
     async (request) => saveArcPerson(readBody(request), currentEmployee(request))
   );
 
   app.post(
     "/api/arc/people/:personId/delete",
-    { preHandler: [requireView, requireArcDirector] },
+    { preHandler: [requireView, requireArcPeopleOwner] },
     async (request) => deleteArcPerson(request.params.personId)
   );
 

@@ -26,6 +26,19 @@ export function isArcDirector(loginId) {
   return ARC_DIRECTOR_LOGIN_IDS.includes(normalized);
 }
 
+// 인사카드(주민등록번호·건강정보·문진)는 총괄 중에서도 대표(최윤희) 한 명만 열 수 있습니다.
+// (2026-11-30 대표 지시: 인사카드 자체를 최윤희만 볼 수 있게)
+// 총괄 계정이 늘어나도 인사카드는 자동으로 열리지 않도록 isArcDirector 와 분리해 둡니다.
+export const ARC_PEOPLE_LOGIN_IDS = ["yoonhee1021"];
+
+export function canManageArcPeople(loginId) {
+  const normalized = String(loginId || "")
+    .trim()
+    .toLowerCase();
+
+  return ARC_PEOPLE_LOGIN_IDS.includes(normalized);
+}
+
 export const PERMISSIONS = {
   ORDER_VIEW: "order.view",
   ORDER_MANAGE: "order.manage",
