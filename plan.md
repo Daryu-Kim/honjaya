@@ -3276,6 +3276,51 @@ revoke it. Delivery is **in-app view permission** (user's choice) — no SMS lin
 
 ---
 
+## 3-28. P21 — 119 응급 인계 인쇄 (2026-11-30)
+
+Goal: in an emergency, print a staff member's 인사카드 critical information on one A4 sheet and
+hand it to 119 (구급대) immediately.
+
+### Design
+
+* **Client-only feature — no server change, no DB migration.** `GET /api/arc/people`
+  (`listArcPeople`) already returns `{ cards, catalog, missing, stats }` with decrypted
+  `health` / `profile` values, so the print sheet is built entirely in the browser.
+* Owner-only (`arcPeopleOnly` / `canManagePeople`) because the printout carries 생년월일, 혈액형,
+  복용약, 정신건강, 임신 여부 등 sensitive data.
+* Reuses the `AdminArcVerbalPaperView.vue` print pattern: `onMounted` adds a `body.<view>-open`
+  class, scoped styles cannot reach `body`, so a second unscoped `<style>` block holds the
+  `@media print` rules (hide sidebar/topbar/`.no-print`, flatten layout, `page-break-after: always`
+  per sheet, `print-color-adjust: exact`).
+
+### Sheet layout (one `article.paper-sheet` per person)
+
+1. 인적사항 — 이름/직책, 성별, 생년월일 + 만 나이, 혈액형 + Rh, 주소.
+2. (red) 응급 핵심 — 알레르기·아나필락시스, 복용약·항응고제, 기저질환·현재 치료, 수술·입원 이력,
+   가족력, 임신 여부, 정신건강 약물, 장애·청각·시각.
+3. 응급 연락·이송 — 보호자 1/2, 응급 연락 순위, 주치의·선호 병원, 이송 동의, 사전연명의료의향서, 비고.
+4. (optional, `includeExtras`) 인적사항/응급 핵심에 없는 나머지 문진 섹션 — 값이 있는 항목만.
+5. Footer — 서명란, 개인정보 제3자 제공 동의 문구, `healthReady === false` 경고.
+
+주민등록번호 is never printed (mask only). `settlement` / `consent` sections are excluded from
+extras (동의 문구는 footer로 대체).
+
+### Files
+
+* New `src/views/Admin/AdminArcEmergencyPrintView.vue` — 검색/선택 picker (기본 전체 선택),
+  인쇄 대상 수·핵심 항목 누락 수 요약, `전체 인쇄` / `119 인계 인쇄`, A4 sheets.
+* `src/router/index.js` — route `arc/emergency-print` (name `admin-arc-emergency-print`,
+  meta `{ permission: "arc.view", arcPeopleOnly: true }`).
+* `src/layouts/AdminLayout.vue` — sidebar "119 응급 인쇄" (`peopleOnly`, red).
+* `AdminArcPeopleView.vue` — header shortcut link "119 인쇄".
+
+### Notes
+
+* Values are never sent back to the server; printing is pure client rendering of already-authorized data.
+* Printouts should be destroyed after hand-over (warning shown on screen).
+
+---
+
 ## 4. Open questions
 
 1. ~~**₩30,000 point-redemption threshold**: before or after discount?~~ → **resolved in P5**: after discount, before point deduction.

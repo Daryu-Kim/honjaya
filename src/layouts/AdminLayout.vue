@@ -452,6 +452,16 @@ const arcMenuList = [
     color: "#f472b6",
   },
   {
+    // 119 응급 인계 인쇄 — 비상시 최윤희가 바로 뽑아 119·의료기관에 건네는 요약본입니다.
+    to: "/admin/arc/emergency-print",
+    label: "119 응급 인쇄",
+    description: "비상시 119에 바로 건네는 요약",
+    matchStartsWith: "/admin/arc/emergency-print",
+    permission: "arc.view",
+    peopleOnly: true,
+    color: "#ef4444",
+  },
+  {
     to: "/admin/arc/settings",
     label: "응급안전 설정",
     description: "알림·보존기간",

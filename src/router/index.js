@@ -54,6 +54,7 @@ import AdminArcAssistantView from "@/views/Admin/AdminArcAssistantView.vue";
 import AdminArcRequestsView from "@/views/Admin/AdminArcRequestsView.vue";
 import AdminArcPermissionsView from "@/views/Admin/AdminArcPermissionsView.vue";
 import AdminArcPeopleView from "@/views/Admin/AdminArcPeopleView.vue";
+import AdminArcEmergencyPrintView from "@/views/Admin/AdminArcEmergencyPrintView.vue";
 import AdminArcMyCardView from "@/views/Admin/AdminArcMyCardView.vue";
 import AdminArcVerbalPaperView from "@/views/Admin/AdminArcVerbalPaperView.vue";
 import StaffLoginView from "@/views/Staff/StaffLoginView.vue";
@@ -367,6 +368,13 @@ const routes = [
         path: "arc/people",
         name: "admin-arc-people",
         component: AdminArcPeopleView,
+        meta: { permission: "arc.view", arcPeopleOnly: true },
+      },
+      {
+        // 119 응급 인계 인쇄. 인사카드의 건강·연락처를 그대로 뽑기 때문에 대표 계정만 열 수 있습니다.
+        path: "arc/emergency-print",
+        name: "admin-arc-emergency-print",
+        component: AdminArcEmergencyPrintView,
         meta: { permission: "arc.view", arcPeopleOnly: true },
       },
       {

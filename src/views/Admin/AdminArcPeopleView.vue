@@ -12,6 +12,9 @@
         </p>
       </div>
       <nav class="header-links">
+        <router-link to="/admin/arc/emergency-print" class="link-button">
+          119 인쇄
+        </router-link>
         <router-link to="/admin/arc" class="link-button">
           응급안전 홈
         </router-link>
