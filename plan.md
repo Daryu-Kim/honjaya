@@ -3153,6 +3153,57 @@ Mobile fixes go to the `App.vue` global layer first (it out-specifies every scop
 
 ---
 
+## 3-26. P19 — 인사카드 입원정보조사지 급 상세화 (2026-11-30)
+
+### Goal
+
+The ARC 인사카드 was a short "현장 참고" card (25 optional extras). The user asked to make it as
+thorough as a **hospital admission intake questionnaire** (입원정보조사지) — everything a hospital
+would ask before admission.
+
+### Design
+
+The card is data-driven: the server exports a field catalog and `AdminArcPeopleView.vue` renders it.
+Instead of a flat 25-field list the catalog is now **15 grouped sections / 95 fields**, in intake
+order 1..15, and the view renders collapsible sections with a completion meter.
+
+All field `key` names are the storage contract — **25 legacy keys kept verbatim** so previously
+saved cards still read back (`englishName`, `hometown`, `education`, `career`, `certificates`,
+`languages`, `bankAccount`, `family`, `addressDetail`, `transport`, `uniformSize`, `memo`,
+`bloodType`, `allergies`, `conditions`, `medications`, `pregnancy`, `surgeries`, `vaccinations`,
+`disability`, `vision`, `vitals`, `smokingDrinking`, `doctor`, `note`).
+
+### Storage
+
+No DB migration. Every extra (health **and** HR) still lives in the single encrypted
+`arc_people.health_enc` JSON blob; `ARC_HEALTH_FIELDS` / `ARC_PROFILE_FIELDS` are now *derived* from
+the section list via `fieldsOfBucket()`, and `ARC_EXTRA_FIELDS = [...health, ...profile]` keeps
+`normalizeExtras` / `readExtras` / `pickFields` / `shapeCard` unchanged. `multi` values are stored as
+comma-joined strings, `pick` as the option label, `date` as `YYYY-MM-DD` — all inside the JSON.
+Only the API container must be rebuilt (`docker compose up -d --build api`); the frontend redeploys
+with the Vercel push.
+
+### Sections
+
+`identity`(profile 10) · `guardian`(profile 6) · `body`(health 11) · `history`(health 7) ·
+`allergy`(health 6) · `medication`(health 5) · `vaccination`(health 8) · `lifestyle`(health 9) ·
+`women`(health 5) · `mental`(health 5) · `emergency`(health 5) · `safety`(profile 6) ·
+`careerInfo`(profile 4) · `settlement`(profile 4) · `consent`(health 4).
+
+### Files
+
+* `server/src/arcPeople.js` — `ARC_CARE_SECTIONS` catalog (+`sections` in `arcPeopleCatalog()`),
+  derived flat field lists, updated header comment and `ARC_PEOPLE_TIPS`.
+* `src/views/Admin/AdminArcPeopleView.vue` — renders `sections` as `<details>` blocks with
+  pick/multi/date/long widgets, completion meter, chip CSS; `LONG_FIELD_KEYS` replaced by `type`.
+
+### Rule
+
+New intake items are added to `ARC_CARE_SECTIONS` only — never rename an existing `key` and never
+add a second source of truth for field lists.
+
+---
+
 ## 4. Open questions
 
 1. ~~**₩30,000 point-redemption threshold**: before or after discount?~~ → **resolved in P5**: after discount, before point deduction.

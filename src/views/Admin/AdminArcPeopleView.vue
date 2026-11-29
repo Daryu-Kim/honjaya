@@ -6,8 +6,9 @@
         <h1>인사카드 — 직원·사장 관리</h1>
         <p class="description">
           혼자야에서 일하는 사람의 기본정보와 “현장에서 쓰러졌을 때 먼저 알아야
-          할 것”을 한 장에 모읍니다. 주민등록번호·건강 항목은 기본적으로 가려서
-          보이고, 원문은 ARC 대표(최윤희)가 확인 버튼을 눌렀을 때만 열립니다.
+          할 것”을 한 장에 모읍니다. 입원정보조사지처럼 15개 묶음·95개 항목을
+          아는 만큼만 적으면 되고, 주민등록번호·건강 항목은 기본적으로 가려서
+          보이며 원문은 ARC 대표(최윤희)가 확인 버튼을 눌렀을 때만 열립니다.
         </p>
       </div>
       <nav class="header-links">
@@ -140,6 +141,10 @@
           }}</span>
         </div>
 
+        <h3 class="section-title">
+          기본 인사정보
+          <small>— 계정·인적사항은 여기서 먼저 입력합니다.</small>
+        </h3>
         <div class="field-grid">
           <label class="field">
             <span>이름 *</span>
@@ -237,69 +242,82 @@
           </label>
         </div>
 
-        <h3 class="section-title">
-          기본 인사정보
-          <small>— 아는 것만 적으면 됩니다. 빈 항목은 그대로 저장돼요.</small>
-        </h3>
-        <div class="field-grid">
-          <label
-            v-for="field in profileFields"
-            :key="field.key"
-            class="field"
-            :class="{ wide: isLongField(field) }"
-          >
-            <span>
-              {{ field.label }}
-              <em class="optional">선택</em>
-            </span>
-            <textarea
-              v-if="isLongField(field)"
-              v-model="form.profile[field.key]"
-              rows="2"
-              maxlength="600"
-              :placeholder="field.hint"
-            ></textarea>
-            <input
-              v-else
-              v-model="form.profile[field.key]"
-              type="text"
-              maxlength="600"
-              :placeholder="field.hint"
-            />
-          </label>
+        <div class="care-progress">
+          <span class="care-progress-text">
+            입력 완료 <strong>{{ filledCount }}</strong> /
+            {{ totalFields }} 항목
+          </span>
+          <span class="care-progress-bar" aria-hidden="true">
+            <i :style="{ width: fillPercent + '%' }"></i>
+          </span>
         </div>
 
-        <h3 class="section-title">
-          현장 참고 건강정보
-          <small>— 모르거나 해당 없으면 비워 두세요.</small>
-        </h3>
-        <div class="field-grid">
-          <label
-            v-for="field in healthFields"
-            :key="field.key"
-            class="field"
-            :class="{ wide: isLongField(field) }"
-          >
-            <span>
-              {{ field.label }}
-              <em class="optional">선택</em>
-            </span>
-            <textarea
-              v-if="isLongField(field)"
-              v-model="form.health[field.key]"
-              rows="2"
-              maxlength="600"
-              :placeholder="field.hint"
-            ></textarea>
-            <input
-              v-else
-              v-model="form.health[field.key]"
-              type="text"
-              maxlength="600"
-              :placeholder="field.hint"
-            />
-          </label>
-        </div>
+        <details
+          v-for="section in careSections"
+          :key="section.key"
+          class="care-section"
+          open
+        >
+          <summary>
+            <strong>{{ section.title }}</strong>
+            <small>{{ section.hint }}</small>
+            <span class="care-count"
+              >{{ sectionFilled(section) }}/{{ section.fields.length }}</span
+            >
+          </summary>
+          <div class="field-grid">
+            <div
+              v-for="field in section.fields"
+              :key="field.key"
+              class="field"
+              :class="{ wide: isLongField(field) }"
+            >
+              <span>
+                {{ field.label }}
+                <em class="optional">선택</em>
+              </span>
+              <span v-if="field.type === 'multi'" class="option-chips">
+                <button
+                  v-for="option in field.options"
+                  :key="option"
+                  type="button"
+                  class="option-chip"
+                  :class="{ on: hasOption(section.bucket, field, option) }"
+                  @click="toggleOption(section.bucket, field, option)"
+                >
+                  {{ option }}
+                </button>
+              </span>
+              <select
+                v-else-if="field.type === 'pick'"
+                v-model="form[section.bucket][field.key]"
+              >
+                <option value="">선택 안 함</option>
+                <option
+                  v-for="option in field.options"
+                  :key="option"
+                  :value="option"
+                >
+                  {{ option }}
+                </option>
+              </select>
+              <textarea
+                v-else-if="isLongField(field)"
+                v-model="form[section.bucket][field.key]"
+                rows="2"
+                maxlength="600"
+                :placeholder="field.hint"
+              ></textarea>
+              <input
+                v-else
+                v-model="form[section.bucket][field.key]"
+                :type="field.type === 'date' ? 'date' : 'text'"
+                maxlength="600"
+                :placeholder="field.hint"
+              />
+            </div>
+          </div>
+        </details>
 
         <label class="field">
           <span>기타 메모</span>
@@ -353,21 +371,8 @@ import {
   saveArcPerson,
 } from "@/lib/arc";
 
-// 인사카드 항목은 전부 선택 입력입니다(작성 안 한 항목은 그대로 저장).
-// 여러 줄이 필요한 항목만 textarea 로 보여 줍니다.
-const LONG_FIELD_KEYS = [
-  "conditions",
-  "medications",
-  "surgeries",
-  "vaccinations",
-  "doctor",
-  "note",
-  "career",
-  "certificates",
-  "family",
-  "memo",
-];
-
+// 인사카드 문진은 서버 catalog(sections)를 그대로 그립니다.
+// 각 항목은 전부 선택 입력이고, 여러 개 고르는 항목(multi)은 쉼표로 이어 저장합니다.
 function emptyForm() {
   return {
     editId: "",
@@ -404,8 +409,27 @@ export default {
     const missingAccounts = computed(() => board.value.missing ?? []);
     const stats = computed(() => board.value.stats ?? {});
     const catalog = computed(() => board.value.catalog ?? {});
-    const healthFields = computed(() => catalog.value.healthFields ?? []);
-    const profileFields = computed(() => catalog.value.profileFields ?? []);
+    const careSections = computed(() => catalog.value.sections ?? []);
+    const allCareFields = computed(() =>
+      careSections.value.flatMap((section) =>
+        (section.fields ?? []).map((field) => ({
+          ...field,
+          bucket: section.bucket,
+        }))
+      )
+    );
+    const totalFields = computed(() => allCareFields.value.length);
+    const filledCount = computed(
+      () =>
+        allCareFields.value.filter((field) =>
+          String(form[field.bucket]?.[field.key] ?? "").trim()
+        ).length
+    );
+    const fillPercent = computed(() =>
+      totalFields.value
+        ? Math.round((filledCount.value / totalFields.value) * 100)
+        : 0
+    );
     const employmentKinds = computed(() => catalog.value.employmentKinds ?? []);
     const tips = computed(() => catalog.value.tips ?? []);
     const joinedMissing = computed(
@@ -456,7 +480,35 @@ export default {
     }
 
     function isLongField(field) {
-      return LONG_FIELD_KEYS.includes(field?.key);
+      return field?.type === "long";
+    }
+
+    function sectionFilled(section) {
+      return (section.fields ?? []).filter((field) =>
+        String(form[section.bucket]?.[field.key] ?? "").trim()
+      ).length;
+    }
+
+    function splitOptions(value) {
+      return String(value ?? "")
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
+    }
+
+    function hasOption(bucket, field, option) {
+      return splitOptions(form[bucket]?.[field.key]).includes(option);
+    }
+
+    function toggleOption(bucket, field, option) {
+      if (!form[bucket]) return;
+
+      const current = splitOptions(form[bucket][field.key]);
+      const next = current.includes(option)
+        ? current.filter((item) => item !== option)
+        : [...current, option];
+
+      form[bucket][field.key] = next.join(", ");
     }
 
     function startFromAccount(account) {
@@ -586,8 +638,13 @@ export default {
       form,
       stats,
       missingAccounts,
-      healthFields,
-      profileFields,
+      careSections,
+      totalFields,
+      filledCount,
+      fillPercent,
+      sectionFilled,
+      hasOption,
+      toggleOption,
       isLongField,
       employmentKinds,
       tips,
@@ -825,6 +882,132 @@ export default {
   font-style: normal;
   font-weight: 700;
   color: rgba(255, 255, 255, 0.64);
+}
+
+.care-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.care-progress-text {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.72);
+
+  strong {
+    color: #fbbf24;
+  }
+}
+
+.care-progress-bar {
+  flex: 1;
+  min-width: 80px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #f97316, #fbbf24);
+    transition: width 0.25s ease;
+  }
+}
+
+.care-section {
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+
+  summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    padding: 12px 14px;
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &::before {
+      content: "▸";
+      margin-right: 2px;
+      color: rgba(255, 255, 255, 0.5);
+      transition: transform 0.2s ease;
+    }
+
+    strong {
+      font-size: 13px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    small {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.6);
+    }
+  }
+
+  &[open] > summary::before {
+    transform: rotate(90deg);
+  }
+
+  &[open] > summary {
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
+  }
+
+  .field-grid {
+    padding: 14px;
+  }
+}
+
+.care-count {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.option-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.option-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+
+  &.on {
+    border-color: rgba(251, 146, 60, 0.65);
+    background: rgba(249, 115, 22, 0.22);
+    color: #fed7aa;
+  }
 }
 
 .form-actions {
