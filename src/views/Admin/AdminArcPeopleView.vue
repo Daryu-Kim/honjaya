@@ -409,7 +409,29 @@ export default {
     const missingAccounts = computed(() => board.value.missing ?? []);
     const stats = computed(() => board.value.stats ?? {});
     const catalog = computed(() => board.value.catalog ?? {});
-    const careSections = computed(() => catalog.value.sections ?? []);
+    const careSections = computed(() => {
+      const sections = catalog.value.sections ?? [];
+
+      if (sections.length) return sections;
+
+      // API 재배포 전(카탈로그에 sections 없음)에는 예전 평면 목록으로 대체합니다.
+      return [
+        {
+          key: "legacy-profile",
+          bucket: "profile",
+          title: "인사 정보",
+          hint: "서버 업데이트 전 임시 표시",
+          fields: catalog.value.profileFields ?? [],
+        },
+        {
+          key: "legacy-health",
+          bucket: "health",
+          title: "건강 정보",
+          hint: "서버 업데이트 전 임시 표시",
+          fields: catalog.value.healthFields ?? [],
+        },
+      ].filter((section) => section.fields.length);
+    });
     const allCareFields = computed(() =>
       careSections.value.flatMap((section) =>
         (section.fields ?? []).map((field) => ({
