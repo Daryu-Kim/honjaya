@@ -2903,6 +2903,10 @@ insert/select 성공. 임시 스크립트와 클러스터는 삭제함.
   * 화면 입력칸 기본 날짜가 `toISOString()`(UTC) 이라 KST 새벽에 어제가 되던 문제 → 기기 기준 `todayInputValue()`.
     `formatKoreanDate` 도 `"YYYY-MM-DD"` 는 자릿수로 직접 읽어 시간대 영향 제거.
 
+* 검증 마무리(2026-11-29): `npm run lint` 0 errors, `npm run build` 성공(46초). 임시 하니스 3종은 검증 후 삭제.
+  변경 파일 3개는 CRLF 로 생성돼 prettier `Delete ␍` 오류가 났고 `eslint --fix` 로 LF 정규화했습니다.
+* 커밋 `1017cda` (master, push 완료).
+
 ### 배포 시 확인
 
 * api 컨테이너는 `AUTO_SCHEMA=1` 이라 **재시작만으로** `attendance.sql` 이 적용됩니다(테이블 3개 + 권한 백필).
