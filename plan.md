@@ -1482,7 +1482,7 @@ Key behaviours decided during implementation:
 
 ---
 
-## 3-14. P13 — 전자담배 예약(픽업) 판매 (IN PROGRESS — 코드 완료, SQL 적용 대기)
+## 3-14. P13 — 전자담배 예약(픽업) 판매 (IN PROGRESS — 코드 완료, SQL 등록 완료 → api 재기동 시 자동 적용)
 
 ### A. Why a separate module, not blendon
 
@@ -1501,7 +1501,7 @@ was evaluated as a source. Porting or merging it was rejected:
 So P13 borrows blendon's *data model* (brand / flavor profile / nicotine type /
 adult-only / option groups) but implements a fresh, small module inside honjaya.
 
-### B. Data model (`server/sql/shop.sql`, standalone — not in `scripts/apply-schema.mjs`)
+### B. Data model (`server/sql/shop.sql`, registered in `scripts/apply-schema.mjs`)
 
 | table | purpose |
 | --- | --- |
@@ -1575,7 +1575,10 @@ Shared: `src/lib/shop.js` (client + formatters + slot builder) and
 
 ### H. Remaining
 
-1. Apply `server/sql/shop.sql` to the live PostgreSQL (server side).
+1. ~~Apply `server/sql/shop.sql` to the live PostgreSQL (server side).~~ **DONE (P14Y)** — the file
+   was missing from `schemaFiles()`, so `db:apply` / the boot check never created its 4 tables and
+   both 전자담배 screens showed "테이블을 찾을 수 없어요". Now registered last; the next api restart
+   sees them missing and applies the file automatically (AUTO_SCHEMA=1).
 2. P13-4 notifications (Solapi 문자 / Discord 예약 알림) — not started.
 3. Optional: link reservation history into `/admin/customers`.
 
@@ -2127,7 +2130,7 @@ message the user saw.
 
 | layer | change |
 | --- | --- |
-| `server/scripts/apply-schema.mjs` | `schemaFiles()` (single ordered list: `supabase/schema.sql` → non-skipped `supabase/patch-*.sql` → `server/sql/*.sql`, `arc.sql` last), `schemaFingerprint()` (sha256 of basename+contents, hex 32), `expectedTables()` (parses `create table public.X` and nets out `drop table` chunks). `applySchema()` now upserts the fingerprint into `public.schema_state`. |
+| `server/scripts/apply-schema.mjs` | `schemaFiles()` (single ordered list: `supabase/schema.sql` → non-skipped `supabase/patch-*.sql` → `server/sql/*.sql`, `shop.sql` last), `schemaFingerprint()` (sha256 of basename+contents, hex 32), `expectedTables()` (parses `create table public.X` and nets out `drop table` chunks). `applySchema()` now upserts the fingerprint into `public.schema_state`. |
 | `server/src/index.js` | Static `REQUIRED_TABLES` removed. `ensureSchema()` compares the stored `schema_state.sql_hash` + `expectedTables()` drift against the live DB and re-applies when either mismatches, then re-verifies. Still never blocks boot (Korean warning on failure). |
 | `server/src/arcStock.js` | `createArcStocktake` no longer throws when that month already exists — returns the existing sheet with `reused: true`. |
 | `src/lib/arc.js` · `AdminArcStocktakeView.vue` | client returns `{ stocktake, items, reused }`; view opens the existing sheet and says so, plus an empty-items hint pointing at 「재고」. |
@@ -2809,6 +2812,33 @@ short — do not re-declare `.panel`, `.summary-card`, `.preset-button`, `.field
 
 ---
 
+## 3-21. P14Y — shop.sql 스키마 누락 수정 (전자담배 화면 "테이블을 찾을 수 없어요") (2026-11-29)
+
+**증상**: 전자담배 상품 관리(`/admin/shop`)·예약 관리(`/admin/reservations`) 화면에서
+`테이블을 찾을 수 없어요.` (api `errors.js` 의 `42P01` 매핑) 가 뜸.
+
+**원인**: `server/sql/shop.sql`(4 tables) 이 `schemaFiles()` 배열에 없었습니다. 그래서
+1. `applySchema()` 가 이 파일을 한 번도 실행하지 않았고,
+2. `expectedTables()` 도 이 파일을 읽지 않으니 기동 점검(`index.js missingTables()`)이 누락을
+   눈치채지 못했습니다 → 조용히 계속 "정상" 으로 뜸.
+
+**수정**: `schemaFiles()` 마지막(= `arc.sql` 뒤)에 `shop.sql` 을 등록. 참조 순서
+(`customers` ← crm/points)상 마지막이어도 문제 없습니다.
+
+**검증** (클린 DB, embedded-postgres, 임시 스크립트로 1회):
+`applySchema()` 1회 실행 → `shop_categories` 7 / `shop_products` 19 / `reservations` 18 /
+`reservation_items` 11 컬럼 생성, `schema_state` 지문 저장, 2회째 실행 멱등, 4개 표에
+insert/select 성공. 임시 스크립트와 클러스터는 삭제함.
+
+**서버 반영**: `AUTO_SCHEMA=1`(compose 기본값) 이면 api 컨테이너만 재기동하면 지문이 바뀌었으므로
+스키마를 다시 적용하고, 그 과정에서 이 4개 표가 생성됩니다. 수동으로 하려면
+`docker compose --profile tools run --rm migrate`.
+
+**교훈**: 새 `server/sql/*.sql` 파일을 만들면 반드시 `schemaFiles()` 에 넣으세요. 안 넣으면
+테이블이 없어도 기동 점검이 통과합니다(점검 자체가 그 파일을 안 읽으므로).
+
+---
+
 ## 4. Open questions
 
 1. ~~**₩30,000 point-redemption threshold**: before or after discount?~~ → **resolved in P5**: after discount, before point deduction.
@@ -2891,7 +2921,7 @@ done     p12e-discord-struct   구조 편집 + apply 엔진: 채널/카테고리
                               → 코드 완료 (discordApply/discordRunner/structOps + 구조 편집 탭). 실 서버 스모크 대기
 done     p12f-discord-extras   백업 설정 편집 + 확장 탭(이모지·스티커·AutoMod·예약 이벤트)
                               → 커밋 `65d6756`. 웹훅 알림·Discord OAuth2 로그인은 미착수
-todo     p13-shop-schema       shop.sql (shop_categories / shop_products / reservations / reservation_items) 서버 적용 대기
+todo     p13-shop-schema       shop.sql (shop_categories / shop_products / reservations / reservation_items) — schemaFiles() 에 등록 완료(P14Y). api 재기동 시 자동 적용.
 done     p13-shop-domain       server/src/shop.js — 검증·가격·재고·상태전이·예약번호·rate limit
 done     p13-shop-routes       /api/public/shop/*, /api/public/reservations*, /api/shop/* + 감사 로그
 done     p13-shop-consumer-ui  /shop, /shop/:productId, /reserve/complete, /reserve/lookup + 홈 진입 버튼
@@ -2939,6 +2969,10 @@ done     p14m-event-bar      행사·의료지원: 칵테일바 현장 안전 6�
   with `schemaFingerprint()` **and** probes every table from `expectedTables()`. Editing any SQL file changes
   the hash → the next boot re-applies the whole (idempotent) pipeline once. If you add a `create table` inside
   a file that a later patch drops, add it to the drop list or `expectedTables()` will demand it.
+- **P14Y:** every `server/sql/*.sql` file must be listed in `schemaFiles()` in `server/scripts/apply-schema.mjs`.
+  `expectedTables()` reads that same list, so an unlisted file produces **no** boot warning even though its
+  tables never get created — the screen just fails later with `테이블을 찾을 수 없어요` (that is exactly what
+  happened to `shop.sql` / 전자담배 for two releases). New SQL file ⇒ register it, then restart the api.
 - Do **not** add staff tables to `server/src/tables.js` (same for `prepaid_*`, `gift_*`, and the future `discord_*` / `backup_*`).
 - `process.exit()` with embedded-postgres prints a benign termination notice and a non-zero exit code.
 - Console output of Korean text is CP949 mojibake; read files with `-Encoding UTF8`.

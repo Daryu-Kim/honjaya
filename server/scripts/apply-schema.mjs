@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
 
@@ -235,7 +235,33 @@ export function schemaFiles(log = null) {
     join(serverRoot, "sql", "discord.sql"),
     // arc.sql(P14 응급안전). employees 를 참조하므로 staff.sql 뒤에 둡니다.
     join(serverRoot, "sql", "arc.sql"),
+    // shop.sql(P13 전자담배 예약). customers 를 참조하므로 crm.sql 뒤에 둡니다.
+    // 이 목록에 없으면 기동 점검(expectedTables)에도 안 잡혀서 테이블이 영영 안 만들어지고,
+    // 상품 관리/예약 관리 화면마다 "테이블을 찾을 수 없어요" 가 뜹니다.
+    join(serverRoot, "sql", "shop.sql"),
   ];
+}
+
+// schemaFiles() 에 등록되지 않은 SQL 파일 목록.
+// 등록을 빠뜨리면 expectedTables() 가 그 파일을 읽지 않으므로 기동 점검이 통과해 버리고,
+// 테이블이 없는 채로 배포되어 화면에 "테이블을 찾을 수 없어요" 가 뜹니다(shop.sql 사고).
+export function unregisteredSqlFiles() {
+  const registered = new Set(schemaFiles().map((file) => resolve(file)));
+  const missed = [];
+
+  for (const file of readdirSync(join(serverRoot, "sql"))) {
+    if (!file.endsWith(".sql")) {
+      continue;
+    }
+
+    const full = resolve(serverRoot, "sql", file);
+
+    if (!registered.has(full)) {
+      missed.push(file);
+    }
+  }
+
+  return missed;
 }
 
 // 적용 대상 SQL 파일 내용으로 만든 지문.

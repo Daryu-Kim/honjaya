@@ -9,6 +9,7 @@ import {
   applySchema,
   expectedTables,
   schemaFingerprint,
+  unregisteredSqlFiles,
 } from "../scripts/apply-schema.mjs";
 
 // 배포 후 migrate 를 잊으면 화면마다 "테이블을 찾을 수 없어요." 가 뜹니다.
@@ -81,6 +82,16 @@ if (config.autoSchema) {
       "[schema] 서버에서 `docker compose --profile tools run --rm migrate` 로 다시 적용해 주세요."
     );
   }
+}
+
+// AUTO_SCHEMA 와 상관없이 항상 확인합니다. 목록에서 빠진 SQL 파일은 조용히 무시되어
+// 테이블이 안 만들어지기 때문에, 로그라도 남겨야 원인을 바로 찾을 수 있습니다.
+const unregistered = unregisteredSqlFiles();
+
+if (unregistered.length > 0) {
+  console.warn(
+    `[schema] apply-schema.mjs 의 schemaFiles() 에 없는 SQL 파일: ${unregistered.join(", ")} — 이 파일이 만드는 테이블은 생성되지 않습니다.`
+  );
 }
 
 // 예전 9종 응급안전 권한을 새 메뉴 단위(21종) 체계로 한 번만 옮깁니다.
