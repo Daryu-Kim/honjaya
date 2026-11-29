@@ -14,6 +14,81 @@
       </div>
     </header>
 
+    <section v-if="canClock" class="clock-card">
+      <div class="clock-main">
+        <div class="clock-state">
+          <span class="clock-badge" :class="clockBadgeClass">{{
+            clockStateLabel
+          }}</span>
+          <strong class="clock-time">{{ clockTimeText }}</strong>
+          <p class="clock-meta">{{ clockMetaText }}</p>
+        </div>
+
+        <div class="clock-actions">
+          <button
+            v-if="!isWorking"
+            type="button"
+            class="clock-button clock-in"
+            :disabled="clockBusy"
+            @click="submitClock('in')"
+          >
+            {{ clockBusy ? "위치 확인 중…" : "출근하기" }}
+          </button>
+          <button
+            v-else
+            type="button"
+            class="clock-button clock-out"
+            :disabled="clockBusy"
+            @click="submitClock('out')"
+          >
+            {{ clockBusy ? "위치 확인 중…" : "퇴근하기" }}
+          </button>
+          <button type="button" class="clock-link" @click="goAttendance">
+            근태 관리 열기
+          </button>
+        </div>
+      </div>
+
+      <p
+        v-if="clockMessage"
+        class="clock-message"
+        :class="`is-${clockMessageTone}`"
+      >
+        {{ clockMessage }}
+      </p>
+
+      <div class="clock-stats">
+        <span
+          ><b>이번 주</b> {{ formatMinutes(attendanceSummary.weekMinutes) }} ·
+          {{ attendanceSummary.weekDays }}일</span
+        >
+        <span
+          ><b>이번 달</b> {{ formatMinutes(attendanceSummary.monthMinutes) }} ·
+          {{ attendanceSummary.monthDays }}일</span
+        >
+      </div>
+
+      <div v-if="attendanceColleagues.length" class="clock-colleagues">
+        <span class="colleagues-title">오늘 출근 현황</span>
+        <ul>
+          <li v-for="row in attendanceColleagues" :key="row.employeeId">
+            <span>{{ row.employeeName || "이름 없음" }}</span>
+            <span class="colleague-time">
+              {{ formatClockTime(row.clockInAt) }}
+              <template v-if="row.clockOutAt">
+                → {{ formatClockTime(row.clockOutAt) }}</template
+              >
+              <template v-else> · 근무 중</template>
+            </span>
+          </li>
+        </ul>
+      </div>
+
+      <p class="clock-notice">
+        출퇴근 버튼을 누른 순간 1회만 위치를 확인하며, 상시 추적하지 않습니다.
+      </p>
+    </section>
+
     <section class="summary-grid">
       <article class="summary-card">
         <span class="summary-label">오늘 주문</span>
@@ -186,6 +261,15 @@ import {
   getBusinessWeekStart,
 } from "@/lib/businessDay";
 import { normalizeOrderSheetTags } from "@/lib/orderSheetTags";
+import { hasPermission } from "@/lib/staffAuth.js";
+import {
+  clockInWithLocation,
+  clockOutWithLocation,
+  fetchMyAttendance,
+  formatClockTime,
+  formatMinutes,
+  readDeviceLocation,
+} from "@/lib/attendance.js";
 
 const router = useRouter();
 
@@ -197,6 +281,145 @@ const orderSheetList = ref([]);
 
 let unsubscribeOrders = null;
 let unsubscribeOrderSheets = null;
+let clockTicker = null;
+
+// --- P15 근태 카드 -------------------------------------------------------
+const canClock = computed(() => hasPermission("attendance.self"));
+const clockBusy = ref(false);
+const clockMessage = ref("");
+const clockMessageTone = ref("info");
+const attendanceState = ref(null);
+const nowTick = ref(Date.now());
+
+const todayRecord = computed(() => attendanceState.value?.today || null);
+const isWorking = computed(() =>
+  Boolean(todayRecord.value && !todayRecord.value.clockOutAt)
+);
+const attendanceSummary = computed(
+  () =>
+    attendanceState.value?.summary || {
+      weekMinutes: 0,
+      weekDays: 0,
+      monthMinutes: 0,
+      monthDays: 0,
+    }
+);
+const attendanceColleagues = computed(
+  () => attendanceState.value?.colleagues || []
+);
+
+const clockStateLabel = computed(() => {
+  if (!todayRecord.value) return "출근 전";
+  if (isWorking.value) return "근무 중";
+
+  return "퇴근 완료";
+});
+
+const clockBadgeClass = computed(() => {
+  if (!todayRecord.value) return "is-idle";
+  if (isWorking.value) return "is-working";
+
+  return "is-done";
+});
+
+const clockTimeText = computed(() => {
+  if (!todayRecord.value) {
+    return formatClockTime(nowTick.value);
+  }
+
+  if (isWorking.value) {
+    const startedAt = new Date(todayRecord.value.clockInAt).getTime();
+    const minutes = Math.max(
+      0,
+      Math.floor((nowTick.value - startedAt) / 60000)
+    );
+
+    return formatMinutes(minutes);
+  }
+
+  return formatMinutes(todayRecord.value.workMinutes || 0);
+});
+
+const clockMetaText = computed(() => {
+  const record = todayRecord.value;
+  const settings = attendanceState.value?.store;
+
+  if (!record) {
+    return settings && settings.configured === false
+      ? "매장 위치가 아직 설정되지 않아 위치 확인 없이 기록돼요."
+      : "아직 출근 기록이 없어요.";
+  }
+
+  const parts = [`출근 ${formatClockTime(record.clockInAt)}`];
+
+  if (record.clockOutAt) {
+    parts.push(`퇴근 ${formatClockTime(record.clockOutAt)}`);
+  }
+
+  if (record.source === "ADMIN") {
+    parts.push("사장·최윤희 대리 기록");
+  }
+
+  return parts.join(" · ");
+});
+
+async function loadAttendance() {
+  if (!canClock.value) return;
+
+  try {
+    attendanceState.value = await fetchMyAttendance();
+  } catch {
+    // 근태 서버가 아직 준비되지 않았거나 세션이 없으면 카드를 비워 둡니다.
+    attendanceState.value = null;
+  }
+}
+
+async function submitClock(kind) {
+  if (clockBusy.value) return;
+
+  clockBusy.value = true;
+  clockMessage.value = "";
+  clockMessageTone.value = "info";
+
+  try {
+    const location = await readDeviceLocation();
+    const payload =
+      kind === "in"
+        ? clockInWithLocation(location)
+        : clockOutWithLocation(location);
+    const result = await payload;
+    const record = result?.record || null;
+    const distance =
+      kind === "in" ? record?.clockInDistanceM : record?.clockOutDistanceM;
+    const configured = attendanceState.value?.store?.configured !== false;
+
+    if (kind === "in") {
+      clockMessage.value =
+        configured && distance !== null && distance !== undefined
+          ? `출근을 기록했어요. 매장에서 ${distance}m 떨어진 위치로 확인됐어요.`
+          : "출근을 기록했어요.";
+    } else {
+      clockMessage.value =
+        configured && distance !== null && distance !== undefined
+          ? `퇴근을 기록했어요. 매장에서 ${distance}m 떨어진 위치로 확인됐어요.`
+          : "퇴근을 기록했어요.";
+    }
+
+    clockMessageTone.value = "success";
+  } catch (error) {
+    clockMessage.value =
+      error?.message ||
+      "출퇴근을 기록하지 못했어요. 잠시 후 다시 시도해 주세요.";
+    clockMessageTone.value = "error";
+  } finally {
+    clockBusy.value = false;
+    await loadAttendance();
+  }
+}
+
+function goAttendance() {
+  router.push("/admin/attendance");
+}
 
 const currentDateText = computed(() => {
   const now = getBusinessDate();
@@ -436,11 +659,16 @@ function subscribeOrderSheets() {
 onMounted(() => {
   subscribeOrders();
   subscribeOrderSheets();
+  loadAttendance();
+  clockTicker = window.setInterval(() => {
+    nowTick.value = Date.now();
+  }, 30000);
 });
 
 onUnmounted(() => {
   if (unsubscribeOrders) unsubscribeOrders();
   if (unsubscribeOrderSheets) unsubscribeOrderSheets();
+  if (clockTicker) window.clearInterval(clockTicker);
 });
 </script>
 
@@ -492,6 +720,198 @@ onUnmounted(() => {
   justify-content: center;
   font-size: 14px;
   font-weight: 800;
+}
+
+.clock-card {
+  margin-bottom: 20px;
+  padding: 20px;
+  border-radius: 22px;
+  background: linear-gradient(
+    135deg,
+    rgba(99, 102, 241, 0.22),
+    rgba(255, 255, 255, 0.06)
+  );
+  border: 1px solid rgba(199, 210, 254, 0.22);
+}
+
+.clock-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.clock-state {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.clock-badge {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+
+  &.is-idle {
+    background: rgba(148, 163, 184, 0.22);
+    color: #e2e8f0;
+  }
+
+  &.is-working {
+    background: rgba(52, 211, 153, 0.22);
+    color: #6ee7b7;
+  }
+
+  &.is-done {
+    background: rgba(96, 165, 250, 0.22);
+    color: #bfdbfe;
+  }
+}
+
+.clock-time {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.clock-meta {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.clock-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.clock-button {
+  min-width: 132px;
+  height: 52px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 16px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #05131f;
+  cursor: pointer;
+
+  &.clock-in {
+    background: linear-gradient(135deg, #34d399, #22d3ee);
+  }
+
+  &.clock-out {
+    background: linear-gradient(135deg, #fbbf24, #fb7185);
+  }
+
+  &:disabled {
+    cursor: progress;
+    opacity: 0.65;
+  }
+}
+
+.clock-link {
+  height: 52px;
+  padding: 0 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.clock-message {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+
+  &.is-success {
+    background: rgba(52, 211, 153, 0.16);
+    color: #a7f3d0;
+  }
+
+  &.is-error {
+    background: rgba(248, 113, 113, 0.16);
+    color: #fecaca;
+  }
+
+  &.is-info {
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.8);
+  }
+}
+
+.clock-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+
+  span {
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.07);
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.82);
+  }
+
+  b {
+    margin-right: 6px;
+    color: rgba(255, 255, 255, 0.56);
+    font-weight: 700;
+  }
+}
+
+.clock-colleagues {
+  margin-top: 14px;
+
+  .colleagues-title {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: rgba(255, 255, 255, 0.55);
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 6px;
+  }
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 13px;
+  }
+
+  .colleague-time {
+    color: rgba(255, 255, 255, 0.7);
+  }
+}
+
+.clock-notice {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.5);
 }
 
 .summary-grid {
@@ -760,6 +1180,20 @@ onUnmounted(() => {
 }
 
 @media (max-width: 720px) {
+  .clock-main {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .clock-actions {
+    flex-wrap: wrap;
+  }
+
+  .clock-button,
+  .clock-link {
+    flex: 1 1 140px;
+  }
+
   .ratio-body {
     grid-template-columns: 1fr;
     justify-items: center;

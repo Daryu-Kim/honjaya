@@ -113,6 +113,10 @@ export const PERMISSIONS = {
   // ARC 대표(RN) 고유 권한 — 권한 관리 화면에는 잠금 상태로만 보입니다.
   ARC_ADMIN_WRITE: "arc.admin:write",
   ARC_EXAM: "arc.exam",
+  // P15 근태. self=본인 출퇴근, view=전체 조회, manage=정정·대리기록·설정.
+  ATTENDANCE_SELF: "attendance.self",
+  ATTENDANCE_VIEW: "attendance.view",
+  ATTENDANCE_MANAGE: "attendance.manage",
 };
 
 const STAFF_PERMISSIONS = [
@@ -128,6 +132,9 @@ const STAFF_PERMISSIONS = [
   PERMISSIONS.MENU_TOGGLE,
   PERMISSIONS.DISCORD_VIEW,
   PERMISSIONS.SHOP_VIEW,
+  // P15 — 근태는 "직원 권한이 있는 모두"에게 필요한 기능이라 기본으로 넣습니다.
+  // (본인 출퇴근만. 전체 조회·정정은 매니저·사장)
+  PERMISSIONS.ATTENDANCE_SELF,
   // 응급안전관리센터(ARC) 기본 권한은 roleDefaultArcPermissions 가 따로 정합니다.
   // (P14S: 직원도 센터 입장·비서·교육·자기 상비약·사용대장은 기본으로 봅니다)
 ];
@@ -155,6 +162,9 @@ const MANAGER_PERMISSIONS = [
   PERMISSIONS.ARC_CARE,
   PERMISSIONS.ARC_SENSITIVE,
   PERMISSIONS.ARC_ADMIN,
+  // P15 — 매니저(최윤희)는 근태 전체 조회·정정까지 맡습니다.
+  PERMISSIONS.ATTENDANCE_VIEW,
+  PERMISSIONS.ATTENDANCE_MANAGE,
 ];
 
 const OWNER_PERMISSIONS = [
@@ -223,6 +233,9 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.ARC_CARE]: "사건·돌봄 기록 작성",
   [PERMISSIONS.ARC_SENSITIVE]: "민감 건강정보 열람",
   [PERMISSIONS.ARC_ADMIN]: "응급안전 문서·설정 관리",
+  [PERMISSIONS.ATTENDANCE_SELF]: "본인 출근·퇴근·기록 조회",
+  [PERMISSIONS.ATTENDANCE_VIEW]: "전체 근태 조회",
+  [PERMISSIONS.ATTENDANCE_MANAGE]: "근태 정정·대리 기록·설정",
 };
 
 export const PERMISSION_GROUPS = [
@@ -293,6 +306,15 @@ export const PERMISSION_GROUPS = [
     key: "system",
     label: "직원·보안",
     permissions: [PERMISSIONS.EMPLOYEE_MANAGE, PERMISSIONS.AUDIT_VIEW],
+  },
+  {
+    key: "attendance",
+    label: "근태",
+    permissions: [
+      PERMISSIONS.ATTENDANCE_SELF,
+      PERMISSIONS.ATTENDANCE_VIEW,
+      PERMISSIONS.ATTENDANCE_MANAGE,
+    ],
   },
   {
     key: "discord",

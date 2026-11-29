@@ -6,6 +6,7 @@ import { config } from "./config.js";
 import { HttpError, PG_MESSAGES, PG_STATUS } from "./http/errors.js";
 import { registerAdminRoutes } from "./routes/api/admin.js";
 import { registerArcRoutes } from "./routes/api/arc.js";
+import { registerAttendanceRoutes } from "./routes/api/attendance.js";
 import { registerCrmRoutes } from "./routes/api/crm.js";
 import { registerDiscordRoutes } from "./routes/api/discord.js";
 import { registerGuestRoutes } from "./routes/api/guest.js";
@@ -221,6 +222,7 @@ export async function buildApp(options = {}) {
   registerDiscordRoutes(app);
   registerShopRoutes(app);
   registerArcRoutes(app);
+  registerAttendanceRoutes(app);
 
   return app;
 }

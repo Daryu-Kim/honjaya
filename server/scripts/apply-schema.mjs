@@ -239,6 +239,8 @@ export function schemaFiles(log = null) {
     // 이 목록에 없으면 기동 점검(expectedTables)에도 안 잡혀서 테이블이 영영 안 만들어지고,
     // 상품 관리/예약 관리 화면마다 "테이블을 찾을 수 없어요" 가 뜹니다.
     join(serverRoot, "sql", "shop.sql"),
+    // attendance.sql(P15 근태). employees 를 참조하므로 staff.sql 뒤에 둡니다.
+    join(serverRoot, "sql", "attendance.sql"),
   ];
 }
 

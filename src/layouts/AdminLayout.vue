@@ -166,6 +166,13 @@ const menuList = [
     matchStartsWith: "/admin/dashboard",
   },
   {
+    to: "/admin/attendance",
+    label: "근태 관리",
+    description: "출퇴근 기록·근무 시간",
+    matchStartsWith: "/admin/attendance",
+    permission: "attendance.self",
+  },
+  {
     to: "/admin/sales",
     label: "매출 통계",
     description: "기간별 매출 분석",

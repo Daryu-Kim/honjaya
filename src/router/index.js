@@ -12,6 +12,7 @@ import AdminTableView from "@/views/Admin/AdminTableView.vue";
 import AdminRecipeView from "@/views/Admin/AdminRecipeView.vue";
 import TabletAdminView from "@/views/Tablet/TabletAdminView.vue";
 import AdminDashboardView from "@/views/Admin/AdminDashboardView.vue";
+import AdminAttendanceView from "@/views/Admin/AdminAttendanceView.vue";
 import AdminSalesView from "@/views/Admin/AdminSalesView.vue";
 import AdminPaymentHistoryView from "@/views/Admin/AdminPaymentHistoryView.vue";
 import AdminPointHistoryView from "@/views/Admin/AdminPointHistoryView.vue";
@@ -155,6 +156,14 @@ const routes = [
         path: "dashboard",
         name: "admin-dashboard",
         component: AdminDashboardView,
+      },
+      {
+        // P15 근태 — 출퇴근 기록은 전 직원(attendance.self)이 열 수 있고,
+        // 화면 안에서 권한에 따라 탭이 나뉩니다.
+        path: "attendance",
+        name: "admin-attendance",
+        component: AdminAttendanceView,
+        meta: { permission: "attendance.self" },
       },
       {
         path: "sales",

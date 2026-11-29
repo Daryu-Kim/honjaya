@@ -2839,6 +2839,78 @@ insert/select 성공. 임시 스크립트와 클러스터는 삭제함.
 
 ---
 
+## 3-22. P15 — 직원 근태(출퇴근) + GPS 위치 확인 (2026-11-29)
+
+**요청**: 직원 권한이 있는 모두가 쓰는 근태관리. 대시보드에 바로 출근하기/퇴근하기 버튼.
+이어서 확인된 조건: 접속 기기 GPS 로 **매장(반경 150m) 밖이거나 위치 확인이 실패하면 출퇴근 차단**
+(예외는 사장·최윤희의 대리 기록). 직원 정정은 본인이 고치지 못하고 "정정 요청"만 올립니다.
+
+### DB — `server/sql/attendance.sql` (schemaFiles() 에 등록)
+
+| table | 역할 |
+|---|---|
+| `staff_attendance` | 하루 1행. `employee_id text`(employees.id 가 text), `work_date`, `clock_in_at`, `clock_out_at`, `break_minutes`, `work_minutes`, `status`(WORKING/DONE/CORRECTED), `source`(SELF/ADMIN), 위치 4종(`clock_in/out_lat/lng/accuracy_m/distance_m`)+IP, `note`, `created_by` |
+| `staff_attendance_corrections` | 정정 요청(PENDING/APPROVED/REJECTED), 요청·결정자, 결정 사유 |
+| `staff_attendance_settings` | 단일 행(`id boolean pk default true`). 매장 좌표, `geofence_radius_m 150`, `geofence_mode OFF/WARN/BLOCK`, `max_accuracy_m 120`, 자동 휴게, 기준 출근 시각 |
+
+* 유니크: `(employee_id, work_date)` + **부분 유니크** `(employee_id) where clock_out_at is null` → 근무 중 기록은 사람당 1개.
+* 권한 1회 백필: `employees.permissions` 가 **명시 배열**인 계정에는 역할 기본값이 적용되지 않으므로,
+  `schema_state` 에 `attendance_permissions_v1` 표식을 남기고 1회만 `attendance.self`(비 OWNER)/`attendance.view`·`attendance.manage`(MANAGER·OWNER)를 배열에 추가.
+
+### 권한
+
+| permission | STAFF | MANAGER | OWNER | 용도 |
+|---|---|---|---|---|
+| `attendance.self` | ✓ | ✓ | ✓ | 본인 출퇴근·내 기록·정정 요청 |
+| `attendance.view` | | ✓ | ✓ | 전체 조회(오늘/월간/CSV/인쇄) |
+| `attendance.manage` | | ✓ | ✓ | 대리 기록·정정 승인/반려·설정 |
+
+`PERMISSION_GROUPS` 에 `attendance` 묶음을 추가해 직원 관리 화면에서 개별 조정이 가능합니다.
+
+### 서버 — `server/src/attendance.js`, `server/src/routes/api/attendance.js`
+
+* 시각은 **서버가** 정합니다(클라이언트 시각 신뢰 안 함). 거리도 서버가 Haversine 으로 계산하고
+  클라이언트가 보낸 "허용" 플래그는 받지 않습니다(`assertGeofence`).
+* 실패 정책: `BLOCK` = 반경 밖·정확도 초과·좌표 없음 모두 400. `WARN` = 기록만. `OFF` = 생략.
+  매장 좌표가 아직 없으면 통과시키고 화면에 "매장 위치 미설정"을 안내(설정 전 전 직원 잠금 방지).
+* API: `GET /api/attendance/me`(오늘+주/월 합계+최근 35일+동료), `POST /clock-in`, `POST /clock-out`,
+  `GET /today`, `/records`, `/summary`, `/corrections`, `POST /corrections`, `POST /corrections/:id/decide`,
+  `GET/PATCH /settings`, `PUT /records`(대리 기록).
+* 감사 로그: `ATTENDANCE_CLOCK_IN/CLOCK_OUT/ADMIN_RECORD/CORRECTION_REQUEST/CORRECTION_APPROVE/CORRECTION_REJECT/SETTINGS_UPDATE`.
+
+### 화면
+
+* `AdminDashboardView.vue`: 헤더와 요약 사이에 출퇴근 카드. `attendance.self` 가 있을 때만 보입니다.
+  출근/퇴근 버튼 → `navigator.geolocation.getCurrentPosition` 1회 → 서버 판정. 상태 배지, 경과 시간,
+  이번 주/월 합계, 동료 현황(`attendance.view`), 안내문 "버튼을 누른 순간 1회만 위치를 확인하며, 상시 추적하지 않습니다."
+* `AdminAttendanceView.vue` (`/admin/attendance`, 라우터 `meta.permission = attendance.self`):
+  탭을 권한에 따라 동적으로 구성 — 내 근태(+정정 요청) / 오늘 현황 / 월간 집계(인쇄·CSV) / 정정 요청 / 설정.
+  설정 탭에 **[현재 위치를 매장 위치로 저장]**.
+
+### 남은 일 (P16 이후)
+
+* 지각·조퇴 판정(기준 출근 시각 활용), 근무 예정표, 시급·급여 연동, 연차 → 2차.
+
+### 검증 (2026-11-29, clean-room embedded Postgres)
+
+* `_attendance-check.mjs`: 스키마·시드·권한 백필 → 출근/중복 409/반경 밖 400/정확도 400/퇴근/근무분/
+  대리 기록(사유 필수, 퇴근 없는 다른 날 중복 409)/월간 집계/정정 요청·승인·반영/반려 사유 400 — 30개 전부 통과.
+* `_boot-check.mjs`: `AUTO_SCHEMA=1` 로 실제 api 기동 → `attendance.sql` 자동 적용 → 최윤희(MANAGER)·직원(STAFF)
+  로그인 → 403(직원 전체 조회) / 매장 좌표 PATCH / 반경 밖 400(한국어 사유) / 정상 출퇴근 200 / 오늘 현황 / 월간 집계 전부 통과.
+* 수정 2건:
+  * `work_date`(pg `date`)를 `"YYYY-MM-DD"` 문자열로 정규화(`toDateString`). pg 는 date 를 로컬 자정 `Date` 로 주므로
+    `getFullYear/getMonth/getDate` 로 읽어야 원래 날짜가 나옵니다(`getUTC*` 는 KST 에서 하루 밀림).
+  * 화면 입력칸 기본 날짜가 `toISOString()`(UTC) 이라 KST 새벽에 어제가 되던 문제 → 기기 기준 `todayInputValue()`.
+    `formatKoreanDate` 도 `"YYYY-MM-DD"` 는 자릿수로 직접 읽어 시간대 영향 제거.
+
+### 배포 시 확인
+
+* api 컨테이너는 `AUTO_SCHEMA=1` 이라 **재시작만으로** `attendance.sql` 이 적용됩니다(테이블 3개 + 권한 백필).
+* 배포 후 사장·최윤희가 `/admin/attendance` → 설정 → **[현재 위치를 매장 위치로 저장]** 을 한 번 눌러야
+  지오펜스가 켜집니다(그 전에는 "미설정"으로 통과).
+
+---
+
 ## 4. Open questions
 
 1. ~~**₩30,000 point-redemption threshold**: before or after discount?~~ → **resolved in P5**: after discount, before point deduction.
@@ -2954,6 +3026,7 @@ done     p14m-consent-guide   동의서 관리: F25/F26/F27 안내 카드 + 처�
 done     p14m-access-owner    민감정보 열람 요청은 사장만 생성(서버 가드) · 총괄은 사유 검토 후 1건만 허락
 done     p14m-quality-flow    품질관리·사후검토 5단계 플로우 + 서식 선택 가이드 + KPI 문구 정리
 done     p14m-event-bar      행사·의료지원: 칵테일바 현장 안전 6필드(drink_profile/peak_guests/last_order_time/station_note/briefing_note/review_note)
+done     p15-attendance      DONE: staff_attendance(+corrections,+settings) + attendance.self/view/manage + GPS 150m BLOCK + 대시보드 출퇴근 카드 + /admin/attendance
 ```
 
 ---
@@ -3102,3 +3175,16 @@ done     p14m-event-bar      행사·의료지원: 칵테일바 현장 안전 6�
   `../:/src:ro` mount, so uploaded evidence leaves the server every 05:00 too — but the API container has
   **no volume** today, so a compose mount + `.dockerignore` entry must be added before the first upload.
   Never name the folder `backups`/`csv` (`SKIP_DIRS`).
+- **P15 attendance:** `employees.permissions` 가 **명시 배열**이면 역할 기본값이 적용되지 않습니다.
+  새 권한을 기본 지급할 때는 `attendance.sql` 처럼 `schema_state` 표식을 남기는 1회 백필을 함께 넣으세요
+  (표식이 없으면 스키마 재적용 때마다 회수한 권한이 되살아납니다).
+- **P15 attendance:** `staff_attendance` 에는 부분 유니크 인덱스 `(employee_id) where clock_out_at is null`
+  이 있어 "근무 중" 기록은 사람당 1개뿐입니다. 대리 기록에서 퇴근 시각을 비우면 다른 날 미퇴근 기록과
+  충돌하므로 `saveRecord()` 가 먼저 409 로 막습니다.
+- **P15 attendance:** 위치는 `navigator.geolocation` 1회 호출값만 쓰고, 거리 계산·판정은 전부 서버
+  (`assertGeofence`)에서 합니다. 클라이언트가 "허용" 플래그를 보내는 구조로 바꾸면 우회됩니다.
+- **P15 attendance:** pg 는 `date` 컬럼을 **로컬 자정 `Date`** 로 돌려줍니다(`getUTC*` 로 읽으면 KST 에서 하루 밀림).
+  `attendance.js#toDateString()` 처럼 로컬 getter 로 `"YYYY-MM-DD"` 문자열을 만들어 화면에 내려주세요.
+  화면에서도 날짜만 있는 문자열은 `formatKoreanDate` 가 자릿수로 직접 읽습니다.
+- **P15 attendance:** 입력칸 기본 날짜에 `new Date().toISOString()` 을 쓰면 KST 00~09시에 **어제**가 됩니다.
+  기기 기준으로 조립하는 `todayInputValue()` 를 쓰세요.
