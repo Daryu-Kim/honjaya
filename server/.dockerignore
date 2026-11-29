@@ -4,3 +4,6 @@ pgdata
 *.log
 # P14 — 증빙 파일은 볼륨으로 붙이므로 이미지 빌드 컨텍스트에서 제외합니다.
 arc-files
+# P16 — 근로계약서 첨부·암호화 키도 볼륨으로 붙입니다.
+contract-files
+secure-keys

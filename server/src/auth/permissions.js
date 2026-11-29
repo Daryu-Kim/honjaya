@@ -117,6 +117,10 @@ export const PERMISSIONS = {
   ATTENDANCE_SELF: "attendance.self",
   ATTENDANCE_VIEW: "attendance.view",
   ATTENDANCE_MANAGE: "attendance.manage",
+  // P16 근로계약서. self=본인 계약 확인·서명, view=전체 열람, manage=작성·발송·취소.
+  CONTRACT_SELF: "contract.self",
+  CONTRACT_VIEW: "contract.view",
+  CONTRACT_MANAGE: "contract.manage",
 };
 
 const STAFF_PERMISSIONS = [
@@ -135,6 +139,8 @@ const STAFF_PERMISSIONS = [
   // P15 — 근태는 "직원 권한이 있는 모두"에게 필요한 기능이라 기본으로 넣습니다.
   // (본인 출퇴근만. 전체 조회·정정은 매니저·사장)
   PERMISSIONS.ATTENDANCE_SELF,
+  // P16 — 근로계약서도 전 직원이 "본인 것"은 봐야 합니다(서명·확인 사본).
+  PERMISSIONS.CONTRACT_SELF,
   // 응급안전관리센터(ARC) 기본 권한은 roleDefaultArcPermissions 가 따로 정합니다.
   // (P14S: 직원도 센터 입장·비서·교육·자기 상비약·사용대장은 기본으로 봅니다)
 ];
@@ -165,6 +171,9 @@ const MANAGER_PERMISSIONS = [
   // P15 — 매니저(최윤희)는 근태 전체 조회·정정까지 맡습니다.
   PERMISSIONS.ATTENDANCE_VIEW,
   PERMISSIONS.ATTENDANCE_MANAGE,
+  // P16 — 근로계약서 작성·발송·보관도 최윤희가 맡습니다(사장과 동일).
+  PERMISSIONS.CONTRACT_VIEW,
+  PERMISSIONS.CONTRACT_MANAGE,
 ];
 
 const OWNER_PERMISSIONS = [
@@ -236,6 +245,9 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.ATTENDANCE_SELF]: "본인 출근·퇴근·기록 조회",
   [PERMISSIONS.ATTENDANCE_VIEW]: "전체 근태 조회",
   [PERMISSIONS.ATTENDANCE_MANAGE]: "근태 정정·대리 기록·설정",
+  [PERMISSIONS.CONTRACT_SELF]: "본인 근로계약서 확인·서명",
+  [PERMISSIONS.CONTRACT_VIEW]: "전체 근로계약서 열람",
+  [PERMISSIONS.CONTRACT_MANAGE]: "근로계약서 작성·발송·취소",
 };
 
 export const PERMISSION_GROUPS = [
@@ -314,6 +326,15 @@ export const PERMISSION_GROUPS = [
       PERMISSIONS.ATTENDANCE_SELF,
       PERMISSIONS.ATTENDANCE_VIEW,
       PERMISSIONS.ATTENDANCE_MANAGE,
+    ],
+  },
+  {
+    key: "contract",
+    label: "근로계약서",
+    permissions: [
+      PERMISSIONS.CONTRACT_SELF,
+      PERMISSIONS.CONTRACT_VIEW,
+      PERMISSIONS.CONTRACT_MANAGE,
     ],
   },
   {

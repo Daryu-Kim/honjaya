@@ -2915,6 +2915,109 @@ insert/select 성공. 임시 스크립트와 클러스터는 삭제함.
 
 ---
 
+## 3-23. P16 — 전자 근로계약서 (2026-11-29)
+
+### Design decisions
+
+* **Login-based signing, no public token links.** All staff already have accounts
+  (`/api/staff/login`), so the employee opens `/admin/contracts` → 내 계약서 → 서명.
+  No new unauthenticated surface, no SMS/email token expiry to manage.
+* **No 주민등록번호 stored anywhere** (column intentionally absent). Identity is
+  evidenced by an encrypted photo of the ID card uploaded as a contract attachment.
+* **State machine** `DRAFT → SENT → SIGNED`, with `DRAFT|SENT → CANCELLED` (reason mandatory).
+  Editing is DRAFT-only; sending is manage-only; signing is self-only from SENT;
+  attachments are blocked after SIGNED/CANCELLED; deleting an attachment is blocked after SIGNED.
+* **Signing fingerprint**: `signed_body_hash` = sha256 of a canonical field list
+  (contract no, names, workplace, schedule, wage, insurance …). Printed on the copy so
+  the paper document can be matched against the stored record.
+* **Employee-facing copy is plain Korean** — no 조항 numbering jargon beyond the standard
+  근로기준법 제17조 form, plus an in-UI note that a <5인 사업장 has partial exemptions.
+
+### Schema — `server/sql/contracts.sql`
+
+* `public.staff_contract_no_seq` — contract number sequence (`HJ-YYYY-NNN`).
+* `public.staff_contracts` — uuid pk, `contract_no` default `'HJ-'||year||lpad(nextval(...),3,'0')`,
+  `status` check(DRAFT/SENT/SIGNED/CANCELLED), employer + business snapshot columns
+  (name/owner/registration no/address/phone), `contract_type` (PERMANENT/FIXED_TERM),
+  `workplace`, `job_description`, `work_start_date`, `work_end_date`,
+  `work_days text[]`, `work_start_time`, `work_end_time`, `break_minutes`, `weekly_holiday`,
+  `wage_type` (HOURLY/DAILY/MONTHLY), `wage_amount`, `payday`, `pay_method`,
+  4 insurance booleans, `annual_leave_note`, `probation_note`, `special_terms`,
+  `sent_at/sent_by`, `signed_at/signed_name/signed_ip/signed_body_hash`,
+  `cancelled_at/cancel_reason`. Indexes on `(employee_id, created_at desc)`, `(status, created_at desc)`.
+* `public.staff_contract_files` — `kind` (ID_CARD/BANK_BOOK/ETC), `file_name`, `mime`, `bytes`,
+  `sha256` (dedupe), `storage_name` (no extension column; mime is stored), `note`.
+* `public.staff_contract_settings` — single-row (`id boolean pk default true check (id)`) business defaults.
+* `do $$ … contract_permissions_v1 … $$` — backfills the 3 new permission keys onto
+  existing rows (STAFF → `contract.self`; MANAGER/OWNER → `+contract.view`,`contract.manage`).
+
+### Server
+
+* `server/src/contractCrypto.js` — AES-256-GCM file encryption. Key from `CONTRACT_KEY_FILE`
+  (default `./secure-keys/contract-field.key`), auto-created on first use with mode `0600`.
+  Envelope: `"HJC1" | iv(12) | authTag(16) | ciphertext`. `contractCryptoHealth()` for diagnostics.
+* `server/src/contracts.js` — validation helpers, `canonicalBody`/`contractBodyHash`, settings,
+  `listContractEmployees` (lateral join for the latest contract), `listContracts`, `getMyContracts`,
+  `getContract` (+files, `assertCanRead`), `createContract`, `updateContract` (DRAFT only),
+  `sendContract`, `signContract` (own employee only, `agree === true` required, records IP + hash),
+  `cancelContract` (reason required, not after SIGNED), `addContractFile` (5MB cap,
+  ext whitelist pdf/jpg/jpeg/png/webp/heic + magic bytes, sha256 dedupe, encrypt to
+  `contract-files/<contractId>/<uuid>.enc`, unlink on DB failure), `readContractFile` (audited),
+  `deleteContractFile`, `contractSummaryFor` (own + team counts + `missing` =
+  active non-OWNER employees without a SIGNED contract).
+* `server/src/routes/api/contracts.js` — 14 endpoints:
+  `GET /api/contracts/me`, `GET /api/contracts/employees`, `GET|PATCH /api/contracts/settings`,
+  `GET /api/contracts`, `GET /api/contracts/:id`, `POST /api/contracts`,
+  `PATCH /api/contracts/:id`, `POST /api/contracts/:id/send`, `POST /api/contracts/:id/sign`,
+  `POST /api/contracts/:id/cancel`, `POST /api/contracts/:id/files`,
+  `GET|DELETE /api/contracts/:id/files/:fileId`.
+  `GET …/files/:fileId` replies inline with `filename*=UTF-8''…`.
+* Wiring: `auth/permissions.js` (`CONTRACT_SELF/VIEW/MANAGE`, STAFF/MANAGER arrays, labels,
+  group `근로계약서`), `app.js` (`registerContractRoutes`), `scripts/apply-schema.mjs`
+  (`contracts.sql` after `attendance.sql`), `docker-compose.yml`
+  (`CONTRACT_FILES_DIR`, `CONTRACT_KEY_FILE` + 2 volumes), `.gitignore`/`.dockerignore`.
+
+### Frontend
+
+* `src/lib/contracts.js` — API wrappers, Korean labels for status/type/wage/file kind,
+  `formatWon/formatFileSize/formatDateTime/formatWorkSchedule/formatPeriod`,
+  `buildContractClauses` (11 조항 built from 근로기준법 제17조), `buildContractSummaryRows`,
+  `readFileAsBase64`.
+* `src/components/admin/ContractDetail.vue` — 서명 패널(이름 + 동의 체크), 취소 사유 입력,
+  근로 조건 표, 조항 스크롤 박스, 첨부 목록(내려받기/삭제/업로드), 서명 완료 정보.
+* `src/views/Admin/AdminContractsView.vue` (`/admin/contracts`) — 4 권한 기반 탭
+  (내 계약서 / 전체 계약서 / 새 계약서 / 기본값) + 서명 대기 배지 + 인쇄용 `.print-sheet`.
+  인쇄는 `body.hj-contract-print` 클래스로 레이아웃을 숨기는 별도 unscoped `<style>` 사용.
+* Router `meta.permission = "contract.self"`, `AdminLayout` 메뉴 "근로계약서"(근태 관리 다음).
+
+### 검증 (2026-11-29, clean-room embedded Postgres)
+
+* `tmp-contract-verify.mjs` — 스키마·권한 백필·설정 저장·작성·수정(DRAFT만)·발송·서명(본인/동의 필수)·
+  취소(사유 필수)·첨부 업로드(5MB/확장자/매직바이트/sha256 중복)·서명 후 첨부 차단·요약(`missing`은
+  OWNER 제외) — **57개 어서션 전부 통과** (임시 하니스는 검증 후 삭제).
+* `tmp-routes.mjs` — Fastify `app.ready()` + `app.hasRoute()` 로 14개 라우트 등록 확인,
+  익명 호출은 401 `PGRST301`(전역 API 키 가드) — 통과(삭제).
+* 프론트: `@vue/compiler-sfc` 로 `AdminContractsView.vue` / `ContractDetail.vue`
+  parse + compileScript + compileTemplate 무오류 확인. CRLF → LF 정규화 완료.
+
+### 배포 시 확인
+
+* `docker compose up -d --build api` — 재기동 시 `AUTO_SCHEMA=1` 이 `contracts.sql` 을 적용합니다.
+* 첫 업로드 때 `secure-keys/contract-field.key` 가 컨테이너 안에서 자동 생성됩니다(권한 0600).
+  **이 키 파일을 잃으면 첨부 서류는 복구할 수 없습니다** — `secure-keys/` 를 반드시 백업하세요
+  (현재 Discord 05:00 백업 번들에 `contract-files/`·`secure-keys/` 가 함께 포함됩니다).
+* 첨부는 1건 5MB 까지(Fastify bodyLimit 8MB, base64 4/3 팽창 고려).
+* 배포 후 사장·최윤희가 `/admin/contracts` → **기본값** 탭에서 사업자 정보를 한 번 입력해 두면
+  새 계약서에 자동으로 채워집니다.
+
+### 남은 일
+
+* 계약 만료 알림(기간제 `work_end_date` 임박 시 대시보드 카드) — 2차.
+* 서명 완료 PDF 생성(현재는 브라우저 인쇄로 종이/PDF 저장) — 2차.
+* 근태·급여와의 자동 연동(계약 임금 → 급여 계산) — 2차.
+
+---
+
 ## 4. Open questions
 
 1. ~~**₩30,000 point-redemption threshold**: before or after discount?~~ → **resolved in P5**: after discount, before point deduction.

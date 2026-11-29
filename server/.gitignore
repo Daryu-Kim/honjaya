@@ -6,3 +6,6 @@ csv/
 .pgdata-smoke/
 # P12 — 암호화된 DB 백업 임시 보관 폴더 (bot 컨테이너가 기록)
 backups/
+# P16 — 근로계약서 첨부(암호문)와 암호화 키. 절대 저장소에 올리지 않습니다.
+contract-files/
+secure-keys/

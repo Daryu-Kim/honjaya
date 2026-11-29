@@ -173,6 +173,13 @@ const menuList = [
     permission: "attendance.self",
   },
   {
+    to: "/admin/contracts",
+    label: "근로계약서",
+    description: "전자 계약·서명 확인",
+    matchStartsWith: "/admin/contracts",
+    permission: "contract.self",
+  },
+  {
     to: "/admin/sales",
     label: "매출 통계",
     description: "기간별 매출 분석",

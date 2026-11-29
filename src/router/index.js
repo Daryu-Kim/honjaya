@@ -13,6 +13,7 @@ import AdminRecipeView from "@/views/Admin/AdminRecipeView.vue";
 import TabletAdminView from "@/views/Tablet/TabletAdminView.vue";
 import AdminDashboardView from "@/views/Admin/AdminDashboardView.vue";
 import AdminAttendanceView from "@/views/Admin/AdminAttendanceView.vue";
+import AdminContractsView from "@/views/Admin/AdminContractsView.vue";
 import AdminSalesView from "@/views/Admin/AdminSalesView.vue";
 import AdminPaymentHistoryView from "@/views/Admin/AdminPaymentHistoryView.vue";
 import AdminPointHistoryView from "@/views/Admin/AdminPointHistoryView.vue";
@@ -164,6 +165,14 @@ const routes = [
         name: "admin-attendance",
         component: AdminAttendanceView,
         meta: { permission: "attendance.self" },
+      },
+      {
+        // P16 근로계약서 — 내 계약서는 전 직원(contract.self),
+        // 전체 목록·작성은 화면 안에서 권한에 따라 탭이 나뉩니다.
+        path: "contracts",
+        name: "admin-contracts",
+        component: AdminContractsView,
+        meta: { permission: "contract.self" },
       },
       {
         path: "sales",

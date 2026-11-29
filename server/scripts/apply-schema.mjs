@@ -241,6 +241,8 @@ export function schemaFiles(log = null) {
     join(serverRoot, "sql", "shop.sql"),
     // attendance.sql(P15 근태). employees 를 참조하므로 staff.sql 뒤에 둡니다.
     join(serverRoot, "sql", "attendance.sql"),
+    // contracts.sql(P16 전자 근로계약서). employees 를 참조하므로 staff.sql 뒤에 둡니다.
+    join(serverRoot, "sql", "contracts.sql"),
   ];
 }
 
