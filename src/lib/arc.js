@@ -1734,6 +1734,29 @@ export async function deleteArcPerson(personId) {
   return apiPost(`${PEOPLE_PATH}/${encodeURIComponent(personId)}/delete`, {});
 }
 
+// ── 내 인사카드 항목 열람 요청(P20) ─────────────────────────────────────
+// 카드 전체는 대표만 봅니다. 직원은 자기 카드의 필요한 항목만 요청하고,
+// 대표가 승인한 항목의 값만 이 API 로 내려옵니다.
+
+export async function fetchMyArcCard() {
+  return apiGet(`${PEOPLE_PATH}/me`);
+}
+
+export async function requestMyArcCardFields(payload) {
+  return apiPost(`${PEOPLE_PATH}/me/requests`, payload);
+}
+
+export async function fetchArcPersonAccessRequests(params = {}) {
+  return apiGet(`${PEOPLE_PATH}/access-requests${queryString(params)}`);
+}
+
+export async function decideArcPersonAccessRequest(requestId, payload) {
+  return apiPost(
+    `${PEOPLE_PATH}/access-requests/${encodeURIComponent(requestId)}/decide`,
+    payload
+  );
+}
+
 // ── 구두시험 시험지·교육자용 자료 ────────────────────────────────────────
 
 const PAPER_PATH = "/api/arc/verbal/paper";

@@ -56,6 +56,138 @@
       <span v-for="tip in tips" :key="tip" class="guide-line">{{ tip }}</span>
     </p>
 
+    <!-- P20 — 직원이 자기 카드의 필요한 항목만 요청하면 여기서 승인·거절·회수합니다. -->
+    <section class="panel access-panel">
+      <div class="panel-head">
+        <h2>내 인사카드 열람 요청</h2>
+        <div class="panel-actions">
+          <span class="panel-note">
+            승인 대기 {{ accessStats.pending ?? 0 }}건 · 승인됨
+            {{ accessStats.approved ?? 0 }}건
+          </span>
+          <button
+            type="button"
+            class="mini-button"
+            :disabled="isLoading"
+            @click="loadAccessRequests"
+          >
+            새로고침
+          </button>
+        </div>
+      </div>
+      <p class="helper-text">
+        직원이 자기 인사카드에서 요청한 항목입니다. 승인한 항목만 그 직원 화면에
+        값이 열리고, 회수하면 곧바로 닫힙니다. 요청 항목 중 일부만 골라 승인해도
+        됩니다.
+      </p>
+
+      <p v-if="!pendingAccessRequests.length" class="panel-note">
+        지금 처리할 열람 요청이 없어요.
+      </p>
+
+      <ul v-else class="access-list">
+        <li
+          v-for="item in pendingAccessRequests"
+          :key="item.id"
+          class="access-item"
+        >
+          <div class="access-head">
+            <strong>{{ item.personName || "이름 없음" }}</strong>
+            <span class="dim">
+              {{ item.roleLabel || item.requesterName }} ·
+              {{ formatArcDateTime(item.createdAt) }}
+            </span>
+            <span class="status-badge tone-wait">승인 대기</span>
+          </div>
+          <p v-if="item.reason" class="access-reason">
+            요청 사유: {{ item.reason }}
+          </p>
+
+          <div class="access-keys">
+            <label
+              v-for="field in item.requestedFields"
+              :key="field.key"
+              class="check-item access-key"
+            >
+              <input
+                type="checkbox"
+                :checked="(accessPick[item.id] || []).includes(field.key)"
+                @change="toggleAccessKey(item.id, field.key)"
+              />
+              <span>
+                <small class="access-section">{{ field.sectionTitle }}</small>
+                {{ field.label }}
+              </span>
+            </label>
+          </div>
+
+          <label class="field">
+            <span>대표 메모 (거절할 때는 사유를 꼭 적어 주세요)</span>
+            <input
+              v-model="accessNote[item.id]"
+              type="text"
+              maxlength="300"
+              placeholder="예: 응급 대응에 필요한 알레르기·복용약만 승인"
+            />
+          </label>
+
+          <div class="row-actions">
+            <button
+              type="button"
+              class="primary-button"
+              :disabled="
+                accessBusy === item.id || !(accessPick[item.id] || []).length
+              "
+              @click="decideAccess(item, 'APPROVED')"
+            >
+              선택 항목 승인 ({{ (accessPick[item.id] || []).length }})
+            </button>
+            <button
+              type="button"
+              class="secondary-button"
+              :disabled="accessBusy === item.id"
+              @click="decideAccess(item, 'REJECTED')"
+            >
+              거절
+            </button>
+            <button
+              type="button"
+              class="link-button"
+              :disabled="accessBusy === item.id"
+              @click="toggleAccessAll(item)"
+            >
+              전체 선택/해제
+            </button>
+          </div>
+        </li>
+      </ul>
+
+      <div v-if="approvedAccessRequests.length" class="access-revoke">
+        <h3>승인된 열람 {{ approvedAccessRequests.length }}건</h3>
+        <ul>
+          <li v-for="item in approvedAccessRequests" :key="item.id">
+            <div class="access-head">
+              <strong>{{ item.personName || "이름 없음" }}</strong>
+              <span class="dim">
+                {{ accessFieldSummary(item) }}
+              </span>
+              <button
+                type="button"
+                class="mini-button"
+                :disabled="accessBusy === item.id"
+                @click="decideAccess(item, 'REVOKED')"
+              >
+                회수
+              </button>
+            </div>
+            <p v-if="item.decisionNote" class="access-reason">
+              메모: {{ item.decisionNote }}
+            </p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
     <div class="layout">
       <section class="panel">
         <div class="panel-head">
@@ -369,10 +501,13 @@
 <script>
 import { computed, onMounted, reactive, ref } from "vue";
 import {
+  decideArcPersonAccessRequest,
   deleteArcPerson,
   fetchArcPeople,
   fetchArcPeopleAccounts,
   fetchArcPerson,
+  fetchArcPersonAccessRequests,
+  formatArcDateTime,
   saveArcPerson,
 } from "@/lib/arc";
 
@@ -465,7 +600,6 @@ export default {
 
     // 저장된 주민등록번호 마스킹 값 — 수정 화면에서 "바꿀 때만 입력" 안내에 씁니다.
     const currentMask = ref("");
-
     const residentPlaceholder = computed(() =>
       form.editId && currentMask.value
         ? `저장됨: ${currentMask.value} (바꿀 때만 입력)`
@@ -477,6 +611,101 @@ export default {
         ? `지금 저장된 값: ${currentMask.value}. 비워 두면 그대로 둡니다.`
         : "뒷자리는 저장 후에도 첫 글자만 보입니다. 비워 두어도 됩니다."
     );
+
+    // ── P20 · 직원 열람 요청 처리 ──────────────────────────────────────────
+    const accessBoard = ref({ requests: [], stats: {} });
+    const accessPick = reactive({});
+    const accessNote = reactive({});
+    const accessBusy = ref("");
+
+    const accessRequests = computed(() => accessBoard.value.requests ?? []);
+    const accessStats = computed(() => accessBoard.value.stats ?? {});
+    const pendingAccessRequests = computed(() =>
+      accessRequests.value.filter((item) => item.status === "PENDING")
+    );
+    const approvedAccessRequests = computed(() =>
+      accessRequests.value.filter((item) => item.status === "APPROVED")
+    );
+
+    function accessErrorMessage(error, fallback) {
+      return error?.response?.data?.message || error?.message || fallback;
+    }
+
+    function accessFieldSummary(item) {
+      const labels = (item.approvedFields ?? []).map((field) => field.label);
+
+      return labels.length ? labels.join(" · ") : "승인된 항목 없음";
+    }
+
+    function toggleAccessKey(requestId, key) {
+      const current = accessPick[requestId] ?? [];
+      accessPick[requestId] = current.includes(key)
+        ? current.filter((item) => item !== key)
+        : [...current, key];
+    }
+
+    function toggleAccessAll(item) {
+      const current = accessPick[item.id] ?? [];
+      const all = item.requestedFields.map((field) => field.key);
+
+      accessPick[item.id] = current.length === all.length ? [] : all;
+    }
+
+    async function loadAccessRequests() {
+      try {
+        const result = await fetchArcPersonAccessRequests();
+
+        accessBoard.value = result;
+
+        Object.keys(accessPick).forEach((key) => delete accessPick[key]);
+        (result.requests ?? []).forEach((item) => {
+          if (item.status !== "PENDING") return;
+
+          accessPick[item.id] = item.requestedFields.map((field) => field.key);
+          accessNote[item.id] = accessNote[item.id] ?? "";
+        });
+      } catch (error) {
+        errorMessage.value = accessErrorMessage(
+          error,
+          "열람 요청을 불러오지 못했어요."
+        );
+      }
+    }
+
+    async function decideAccess(item, action) {
+      if (accessBusy.value) return;
+
+      accessBusy.value = item.id;
+      errorMessage.value = "";
+      okMessage.value = "";
+
+      try {
+        await decideArcPersonAccessRequest(item.id, {
+          action,
+          keys: accessPick[item.id] ?? [],
+          note: accessNote[item.id] ?? "",
+        });
+
+        const who = item.personName || "직원";
+
+        okMessage.value =
+          action === "APPROVED"
+            ? `${who} 님의 열람 요청을 승인했어요. 승인한 항목만 열립니다.`
+            : action === "REJECTED"
+            ? `${who} 님의 열람 요청을 거절했어요.`
+            : `${who} 님에게 열려 있던 항목을 회수했어요.`;
+
+        if (action !== "REVOKED") delete accessNote[item.id];
+        await loadAccessRequests();
+      } catch (error) {
+        errorMessage.value = accessErrorMessage(
+          error,
+          "요청을 처리하지 못했어요."
+        );
+      } finally {
+        accessBusy.value = "";
+      }
+    }
 
     function applyCard(card) {
       Object.assign(form, emptyForm(), {
@@ -572,6 +801,7 @@ export default {
         const [people, accountBoard] = await Promise.all([
           fetchArcPeople({ keyword: keyword.value }),
           fetchArcPeopleAccounts(),
+          loadAccessRequests(),
         ]);
 
         board.value = people;
@@ -684,6 +914,19 @@ export default {
       reload,
       submit,
       removeCard,
+      // P20 — 열람 요청 처리
+      accessStats,
+      accessPick,
+      accessNote,
+      accessBusy,
+      pendingAccessRequests,
+      approvedAccessRequests,
+      accessFieldSummary,
+      toggleAccessKey,
+      toggleAccessAll,
+      loadAccessRequests,
+      decideAccess,
+      formatArcDateTime,
     };
   },
 };
@@ -1043,5 +1286,99 @@ export default {
 
 .form-actions {
   margin-top: 8px;
+}
+
+// ── P20 — 내 인사카드 열람 요청 처리 ────────────────────────────────────────
+.access-panel {
+  margin-bottom: 18px;
+}
+
+.access-list,
+.access-revoke ul {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.access-item,
+.access-revoke li {
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.access-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.access-head strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.access-head .dim {
+  flex: 1;
+  min-width: 120px;
+}
+
+.status-badge.tone-wait {
+  background: rgba(251, 191, 36, 0.22);
+  color: #fcd34d;
+}
+
+.access-reason {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.7);
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.access-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 6px 16px;
+  margin: 10px 0 12px;
+}
+
+.access-key small.access-section {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.access-revoke {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.access-revoke h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+@media (max-width: 720px) {
+  .access-head .dim {
+    flex: 1 0 100%;
+    order: 3;
+  }
+
+  .access-item .row-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 </style>

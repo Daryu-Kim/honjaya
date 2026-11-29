@@ -3218,6 +3218,64 @@ add a second source of truth for field lists.
 
 ---
 
+## 3-27. P20 — 인사카드 항목별 열람 요청/승인 (2026-11-30)
+
+**Goal**: keep the 인사카드 itself 대표-only, but let a staff member ask for **specific** items
+(e.g. 김원재 asks for allergies + medications only) and let 최윤희 approve a subset and later
+revoke it. Delivery is **in-app view permission** (user's choice) — no SMS links.
+
+### Model
+
+* New table `public.arc_person_access` (appended to `server/sql/arc.sql`, `create table if not
+  exists` so `AUTO_SCHEMA=1` re-applies safely):
+  `person_id → arc_people(id) on delete cascade`, `employee_id → employees(id) on delete set null`,
+  `requester_name`, `requested_keys text[]`, `approved_keys text[]`,
+  `status ∈ PENDING|APPROVED|REJECTED|REVOKED`, `reason`, `decision_note`, `decided_by/by at`.
+* Only **keys** are stored — never values. Values are decrypted from `arc_people.health_enc` at
+  read time, so a revoke closes access immediately and no second copy of sensitive data exists.
+* Effective access = union of `approved_keys` on rows where `status = 'APPROVED'`.
+* `approved_keys` is always a subset of `requested_keys` (server-validated).
+
+### Server (`server/src/arcPeople.js`)
+
+* `ARC_ACCESS_STATUSES`, `ARC_FIELD_LOOKUP` (95 keys → label/section), `accessKeys()` whitelist.
+* `getMyArcCard(employee)` — resolves the caller's own card by `employee_id`/`login_id`; returns
+  `approvedFields` (label + decrypted value), `pendingKeys`, own request history, and a
+  label-only `catalog.sections`. Non-approved keys are never populated.
+* `createMyArcCardRequest(input, employee)` — rejects unknown keys, skips already
+  approved/pending keys (`skipped` count), stores PENDING with an optional reason.
+* `listArcPersonAccessRequests({ status })` — 대표 view with person name + requested/approved labels.
+* `decideArcPersonAccessRequest(requestId, { action, keys, note }, actor)` — APPROVED (subset),
+  REJECTED (note required), REVOKED (history kept, access closed).
+
+### Routes (`server/src/routes/api/arc.js`)
+
+* `GET /api/arc/people/me`, `POST /api/arc/people/me/requests` — `requireView`, own card only
+  (any client-supplied person id is ignored).
+* `GET /api/arc/people/access-requests`,
+  `POST /api/arc/people/access-requests/:requestId/decide` — `requireArcPeopleOwner`.
+* Static paths registered before `/api/arc/people/:personId`.
+
+### Frontend
+
+* `src/lib/arc.js` — `fetchMyArcCard`, `requestMyArcCardFields`, `fetchArcPersonAccessRequests`,
+  `decideArcPersonAccessRequest`.
+* New `src/views/Admin/AdminArcMyCardView.vue` at `/admin/arc/my-card` (all staff, same exception
+  as `/admin/arc/requests`): 승인된 항목 값, section-grouped request checkboxes (approved/pending
+  disabled), 사유, 승인 대기/이력.
+* `AdminArcPeopleView.vue` — new "내 인사카드 열람 요청" panel: per-request key checkboxes
+  (pre-selected), 대표 메모, 승인/거절/회수.
+* Sidebar item "내 인사카드" (`staffOk: true`); route excluded from the `canAccessArc` guard.
+
+### Notes
+
+* The flow is generic — any employee whose card is linked can request their **own** items.
+  (Not hardcoded to 김원재; the director still decides every request.)
+* Requesters need a linked card (`arc_people.employee_id` / `login_id`); otherwise the screen
+  shows "아직 내 인사카드가 연결되어 있지 않아요".
+
+---
+
 ## 4. Open questions
 
 1. ~~**₩30,000 point-redemption threshold**: before or after discount?~~ → **resolved in P5**: after discount, before point deduction.

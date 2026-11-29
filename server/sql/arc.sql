@@ -1611,3 +1611,34 @@ create unique index if not exists arc_people_login_id_key
 
 create index if not exists arc_people_name_idx
   on public.arc_people (name);
+
+-- ── P20 · 인사카드 항목 열람 요청 (직원 요청 → 대표 승인) ────────────────────
+-- 인사카드 전체는 ARC 대표(최윤희)만 봅니다. 다른 직원은 자기 카드에 한해 필요한 항목만
+-- 요청하고, 대표가 고른 항목만 승인되어 값이 열립니다.
+-- 값은 저장하지 않고 승인된 항목 키만 남깁니다(열람 시 arc_people.health_enc 에서 그때그때 복호화).
+create table if not exists public.arc_person_access (
+  id             uuid primary key default gen_random_uuid(),
+  -- 어느 사람의 인사카드인지. 카드가 지워지면 요청 기록도 함께 정리합니다.
+  person_id      uuid not null references public.arc_people (id) on delete cascade,
+  -- 요청한 직원 계정. 계정이 지워져도 요청·승인 기록은 남깁니다(employees.id 는 text).
+  employee_id    text references public.employees (id) on delete set null,
+  requester_name text not null default '',
+  -- 신청한 항목 키 / 대표가 승인한 항목 키(신청 항목의 부분집합)
+  requested_keys text[] not null default '{}',
+  approved_keys  text[] not null default '{}',
+  -- PENDING=승인 대기 / APPROVED=승인 / REJECTED=거절 / REVOKED=회수
+  status         text not null default 'PENDING'
+                   check (status in ('PENDING', 'APPROVED', 'REJECTED', 'REVOKED')),
+  reason         text not null default '',
+  decision_note  text not null default '',
+  decided_by     text not null default '',
+  decided_at     timestamptz,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
+);
+
+create index if not exists arc_person_access_person_idx
+  on public.arc_person_access (person_id, created_at desc);
+
+create index if not exists arc_person_access_status_idx
+  on public.arc_person_access (status, created_at desc);

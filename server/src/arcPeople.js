@@ -10,6 +10,8 @@
 //     신원·보호자·과거력·알레르기·복용약·생활습관·응급 의사까지 미리 적어 두어,
 //     사고 현장에서 119·의료기관에 바로 건넬 수 있는 수준으로 유지합니다.
 //   * 조회·작성·수정·삭제 모두 총괄만 가능합니다(라우터에서 requireDirector).
+//   * P20 — 다른 직원은 자기 카드에 한해 "항목 열람 요청"을 올리고, 대표가 승인한 항목만
+//     값이 열립니다(카드 전체 열람은 여전히 대표 전용).
 
 import { randomUUID } from "node:crypto";
 
@@ -883,4 +885,384 @@ export async function arcPeopleAccountOptions() {
     title: row.title ?? "",
     hasCard: Boolean(row.card_id),
   }));
+}
+
+// ── P20 · 인사카드 항목 열람 요청/승인 ──────────────────────────────────────
+// 인사카드 전체는 ARC 대표(최윤희)만 봅니다. 직원은 자기 카드에 한해 필요한 항목만
+// 요청하고, 대표가 고른 항목만 승인되어 값이 열립니다.
+// 승인된 값은 따로 저장하지 않고 열람할 때마다 health_enc 에서 복호화합니다.
+
+export const ARC_ACCESS_STATUSES = [
+  { key: "PENDING", label: "승인 대기", tone: "wait" },
+  { key: "APPROVED", label: "승인", tone: "ok" },
+  { key: "REJECTED", label: "거절", tone: "no" },
+  { key: "REVOKED", label: "회수", tone: "off" },
+];
+
+const ARC_FIELD_LOOKUP = new Map(
+  ARC_CARE_SECTIONS.flatMap((section) =>
+    section.fields.map((field) => [
+      field.key,
+      { ...field, sectionKey: section.key, sectionTitle: section.title, bucket: section.bucket },
+    ])
+  )
+);
+
+function accessStatus(status) {
+  const key = text(status, 20).toUpperCase();
+
+  return ARC_ACCESS_STATUSES.find((item) => item.key === key) ?? ARC_ACCESS_STATUSES[0];
+}
+
+function isoOrNull(value) {
+  if (!value) return null;
+
+  return value instanceof Date ? value.toISOString() : String(value);
+}
+
+/** 요청/승인에 쓰는 항목 키만 남깁니다(모르는 키·중복은 버립니다). */
+function accessKeys(input) {
+  const list = Array.isArray(input) ? input : [];
+  const keys = [];
+
+  list.forEach((raw) => {
+    const key = text(raw, 60);
+
+    if (key && ARC_FIELD_LOOKUP.has(key) && !keys.includes(key)) {
+      keys.push(key);
+    }
+  });
+
+  return keys;
+}
+
+function shapeKeyList(keys) {
+  return (Array.isArray(keys) ? keys : [])
+    .map((key) => {
+      const field = ARC_FIELD_LOOKUP.get(text(key, 60));
+
+      return field
+        ? {
+            key: field.key,
+            label: field.label,
+            sectionKey: field.sectionKey,
+            sectionTitle: field.sectionTitle,
+          }
+        : null;
+    })
+    .filter(Boolean);
+}
+
+function shapeAccessRequest(row) {
+  const status = accessStatus(row.status);
+
+  return {
+    id: row.id,
+    personId: row.person_id,
+    personName: row.person_name ?? "",
+    roleLabel: row.role_label ?? "",
+    employeeId: row.employee_id ?? "",
+    requesterName: row.requester_name ?? "",
+    status: status.key,
+    statusLabel: status.label,
+    requestedFields: shapeKeyList(row.requested_keys),
+    approvedFields: shapeKeyList(row.approved_keys),
+    reason: row.reason ?? "",
+    decisionNote: row.decision_note ?? "",
+    decidedBy: row.decided_by ?? "",
+    decidedAt: isoOrNull(row.decided_at),
+    createdAt: isoOrNull(row.created_at),
+  };
+}
+
+/** 요청 화면에 필요한 문항 목록(라벨만 — 값은 내려가지 않습니다). */
+function accessCatalog() {
+  return {
+    sections: ARC_CARE_SECTIONS.map((section) => ({
+      key: section.key,
+      title: section.title,
+      hint: section.hint,
+      bucket: section.bucket,
+      fields: section.fields.map((field) => ({
+        key: field.key,
+        label: field.label,
+        type: field.type ?? "text",
+        options: field.options ?? [],
+        hint: field.hint ?? "",
+      })),
+    })),
+    statuses: ARC_ACCESS_STATUSES,
+  };
+}
+
+/** 로그인한 직원의 인사카드 한 장(계정 연결 기준). */
+async function findMyCardRow(employee) {
+  const employeeId = text(employee?.id, 60);
+  const loginId = text(employee?.loginId, 60);
+
+  if (!employeeId && !loginId) return null;
+
+  const { rows } = await pool.query(
+    `select *
+       from public.arc_people
+      where ($1 <> '' and employee_id = $1) or ($2 <> '' and login_id = $2)
+      order by (employee_id = $1) desc, updated_at desc
+      limit 1`,
+    [employeeId, loginId]
+  );
+
+  return rows[0] ?? null;
+}
+
+async function accessRowsForPerson(personId) {
+  const { rows } = await pool.query(
+    `select a.*, p.name as person_name, p.role_label
+       from public.arc_person_access a
+       join public.arc_people p on p.id = a.person_id
+      where a.person_id = $1
+      order by a.created_at desc`,
+    [personId]
+  );
+
+  return rows;
+}
+
+/** 내 인사카드 — 승인된 항목의 값만 내려 줍니다. */
+export async function getMyArcCard(employee) {
+  const row = await findMyCardRow(employee);
+
+  if (!row) {
+    return {
+      linked: false,
+      employeeName: text(employee?.name, 60),
+      approvedFields: [],
+      approvedKeys: [],
+      pendingKeys: [],
+      requests: [],
+      catalog: accessCatalog(),
+    };
+  }
+
+  const rows = await accessRowsForPerson(row.id);
+  const approvedKeys = [];
+  const pendingKeys = [];
+
+  rows.forEach((item) => {
+    const keys = Array.isArray(item.approved_keys) ? item.approved_keys : [];
+
+    if (item.status === "APPROVED") {
+      keys.forEach((key) => {
+        if (!approvedKeys.includes(key)) approvedKeys.push(key);
+      });
+    }
+
+    if (item.status === "PENDING") {
+      (Array.isArray(item.requested_keys) ? item.requested_keys : []).forEach((key) => {
+        if (!pendingKeys.includes(key)) pendingKeys.push(key);
+      });
+    }
+  });
+
+  const extras = readExtras(row.health_enc);
+  const approvedFields = ARC_CARE_SECTIONS.flatMap((section) =>
+    section.fields
+      .filter((field) => approvedKeys.includes(field.key))
+      .map((field) => ({
+        key: field.key,
+        label: field.label,
+        sectionKey: section.key,
+        sectionTitle: section.title,
+        value: extras[field.key] ?? "",
+      }))
+  );
+
+  return {
+    linked: true,
+    card: {
+      id: row.id,
+      name: row.name ?? "",
+      roleLabel: row.role_label ?? "",
+      employmentLabel:
+        ARC_EMPLOYMENT_KINDS.find((item) => item.key === row.employment)?.label ??
+        row.employment ??
+        "",
+      updatedAt: isoOrNull(row.updated_at),
+    },
+    healthReady: !extras.failed,
+    approvedKeys,
+    approvedFields,
+    pendingKeys,
+    requests: rows.map(shapeAccessRequest),
+    catalog: accessCatalog(),
+  };
+}
+
+/** 열람 요청 올리기(본인 카드 · 본인 계정으로만 저장). */
+export async function createMyArcCardRequest(input, employee) {
+  const row = await findMyCardRow(employee);
+
+  if (!row) {
+    throw new HttpError(
+      400,
+      "HJ400",
+      "연결된 인사카드가 없어요. ARC 대표(최윤희)에게 카드 연결을 먼저 요청해 주세요."
+    );
+  }
+
+  const keys = accessKeys(input?.keys ?? input?.fields);
+
+  if (keys.length === 0) {
+    throw badRequest("요청할 항목을 하나 이상 골라 주세요.");
+  }
+
+  const rows = await accessRowsForPerson(row.id);
+  const blocked = new Set();
+  const pendingRows = rows.filter((item) => item.status === "PENDING");
+
+  if (pendingRows.length >= 5) {
+    throw badRequest("승인을 기다리는 요청이 너무 많아요. 대표가 확인한 뒤에 다시 요청해 주세요.");
+  }
+
+  rows.forEach((item) => {
+    if (item.status === "APPROVED") {
+      (item.approved_keys ?? []).forEach((key) => blocked.add(key));
+    }
+
+    if (item.status === "PENDING") {
+      (item.requested_keys ?? []).forEach((key) => blocked.add(key));
+    }
+  });
+
+  const fresh = keys.filter((key) => !blocked.has(key));
+
+  if (fresh.length === 0) {
+    throw badRequest("고른 항목은 이미 승인되었거나 승인을 기다리고 있어요.");
+  }
+
+  const { rows: saved } = await pool.query(
+    `insert into public.arc_person_access
+       (person_id, employee_id, requester_name, requested_keys, reason)
+     values ($1, $2, $3, $4, $5)
+     returning *`,
+    [
+      row.id,
+      text(employee?.id, 60) || null,
+      text(employee?.name, 60) || text(employee?.loginId, 60),
+      fresh,
+      text(input?.reason, 300),
+    ]
+  );
+
+  return {
+    request: shapeAccessRequest({ ...saved[0], person_name: row.name, role_label: row.role_label }),
+    skipped: keys.length - fresh.length,
+  };
+}
+
+/** 대표 화면 — 들어온 열람 요청 전체. */
+export async function listArcPersonAccessRequests({ status = "" } = {}) {
+  const filter = text(status, 20).toUpperCase();
+  const { rows } = await pool.query(
+    `select a.*, p.name as person_name, p.role_label
+       from public.arc_person_access a
+       join public.arc_people p on p.id = a.person_id
+      where ($1 = '' or a.status = $1)
+      order by case a.status when 'PENDING' then 0 else 1 end, a.created_at desc`,
+    [ARC_ACCESS_STATUSES.some((item) => item.key === filter) ? filter : ""]
+  );
+
+  const requests = rows.map(shapeAccessRequest);
+
+  return {
+    requests,
+    statuses: ARC_ACCESS_STATUSES,
+    stats: {
+      total: requests.length,
+      pending: requests.filter((item) => item.status === "PENDING").length,
+      approved: requests.filter((item) => item.status === "APPROVED").length,
+      rejected: requests.filter((item) => item.status === "REJECTED").length,
+      revoked: requests.filter((item) => item.status === "REVOKED").length,
+    },
+  };
+}
+
+/**
+ * 대표 처리 — 승인(요청 항목의 일부만 골라도 됨) / 거절 / 회수.
+ * 승인 이후 다시 회수하면 그 시점부터 값이 닫힙니다.
+ */
+export async function decideArcPersonAccessRequest(requestId, input, actor) {
+  const target = text(requestId, 40);
+
+  if (!target) throw badRequest("처리할 요청을 찾을 수 없어요.");
+
+  const action = text(input?.action, 20).toUpperCase();
+
+  if (!["APPROVED", "REJECTED", "REVOKED"].includes(action)) {
+    throw badRequest("처리 방법을 알 수 없어요.");
+  }
+
+  const { rows } = await pool.query(
+    `select a.*, p.name as person_name, p.role_label
+       from public.arc_person_access a
+       join public.arc_people p on p.id = a.person_id
+      where a.id = $1`,
+    [target]
+  );
+
+  if (rows.length === 0) {
+    throw new HttpError(404, "HJ404", "열람 요청을 찾을 수 없어요.");
+  }
+
+  const current = rows[0];
+
+  if (current.status === "REVOKED") {
+    throw badRequest("이미 회수된 요청이에요.");
+  }
+
+  const note = text(input?.note, 300);
+  let approvedKeys = [];
+
+  if (action === "APPROVED") {
+    const requested = new Set(current.requested_keys ?? []);
+
+    approvedKeys = accessKeys(input?.keys ?? input?.approvedKeys).filter((key) =>
+      requested.has(key)
+    );
+
+    if (approvedKeys.length === 0) {
+      throw badRequest("승인할 항목을 하나 이상 골라 주세요.");
+    }
+  }
+
+  if (action === "REJECTED" && !note) {
+    throw badRequest("거절 사유를 적어 주세요.");
+  }
+
+  if (action === "REVOKED") {
+    // 회수 이력은 남깁니다. 실제 열람은 APPROVED 상태만 인정하므로 값은 곧바로 닫힙니다.
+    approvedKeys = Array.isArray(current.approved_keys) ? current.approved_keys : [];
+  }
+
+  const actorLabel = text(actor?.name, 60) || text(actor?.loginId, 60);
+
+  const { rows: saved } = await pool.query(
+    `update public.arc_person_access
+        set status = $2,
+            approved_keys = $3,
+            decision_note = case when $4 = '' then decision_note else $4 end,
+            decided_by = $5,
+            decided_at = now(),
+            updated_at = now()
+      where id = $1
+      returning *`,
+    [target, action, approvedKeys, note, actorLabel]
+  );
+
+  return {
+    request: shapeAccessRequest({
+      ...saved[0],
+      person_name: current.person_name,
+      role_label: current.role_label,
+    }),
+  };
 }

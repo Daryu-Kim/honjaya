@@ -54,6 +54,7 @@ import AdminArcAssistantView from "@/views/Admin/AdminArcAssistantView.vue";
 import AdminArcRequestsView from "@/views/Admin/AdminArcRequestsView.vue";
 import AdminArcPermissionsView from "@/views/Admin/AdminArcPermissionsView.vue";
 import AdminArcPeopleView from "@/views/Admin/AdminArcPeopleView.vue";
+import AdminArcMyCardView from "@/views/Admin/AdminArcMyCardView.vue";
 import AdminArcVerbalPaperView from "@/views/Admin/AdminArcVerbalPaperView.vue";
 import StaffLoginView from "@/views/Staff/StaffLoginView.vue";
 import AdminLayout from "@/layouts/AdminLayout.vue";
@@ -383,6 +384,13 @@ const routes = [
         component: AdminArcRequestsView,
       },
       {
+        // 내 인사카드 항목 열람 요청(P20). 카드 전체는 대표만 보고, 직원은 자기 카드의
+        // 필요한 항목만 요청해 승인받습니다. 요청 게시판과 같이 모든 직원이 들어올 수 있습니다.
+        path: "arc/my-card",
+        name: "admin-arc-my-card",
+        component: AdminArcMyCardView,
+      },
+      {
         path: "customers",
         name: "admin-customers",
         component: AdminCustomerView,
@@ -465,10 +473,11 @@ router.beforeEach(async (to) => {
   if (employee) {
     // 응급안전관리센터는 arc.view 권한이 있으면 누구나 들어갈 수 있습니다.
     // (권한 관리에서 arc.view 를 끄면 이 화면들은 모두 막힙니다.)
-    // 단, 요청 게시판은 권한과 무관하게 모든 직원이 ARC 대표에게 글을 올릴 수 있어 예외입니다.
+    // 단, 요청 게시판과 내 인사카드 열람 요청은 권한과 무관하게 모든 직원이 쓸 수 있어 예외입니다.
     if (
       to.path.startsWith("/admin/arc") &&
       !to.path.startsWith("/admin/arc/requests") &&
+      !to.path.startsWith("/admin/arc/my-card") &&
       !canAccessArc(employee)
     ) {
       return { path: "/admin/dashboard" };

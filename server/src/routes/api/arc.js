@@ -128,9 +128,13 @@ import {
 } from "../../arcShifts.js";
 import {
   arcPeopleAccountOptions,
+  createMyArcCardRequest,
+  decideArcPersonAccessRequest,
   deleteArcPerson,
   getArcPerson,
+  getMyArcCard,
   listArcPeople,
+  listArcPersonAccessRequests,
   saveArcPerson,
 } from "../../arcPeople.js";
 import { arcVerbalPaperCatalog, buildArcVerbalPaper } from "../../arcVerbalPaper.js";
@@ -474,6 +478,37 @@ export function registerArcRoutes(app) {
     "/api/arc/people/accounts",
     { preHandler: [requireView, requireArcPeopleOwner] },
     async () => ({ accounts: await arcPeopleAccountOptions() })
+  );
+
+  // ── 내 인사카드 항목 열람 요청 — 모든 직원(자기 카드만) ──────────────────
+  // 카드 전체는 대표만 봅니다. 직원은 자기 카드의 필요한 항목만 요청하고,
+  // 대표가 승인한 항목의 값만 내려갑니다(승인 전에는 값이 없습니다).
+  app.get("/api/arc/people/me", { preHandler: requireView }, async (request) =>
+    getMyArcCard(currentEmployee(request))
+  );
+
+  app.post(
+    "/api/arc/people/me/requests",
+    { preHandler: requireView },
+    async (request) => createMyArcCardRequest(readBody(request), currentEmployee(request))
+  );
+
+  // ── 열람 요청 처리(승인·거절·회수) — 대표(최윤희) 전용 ──────────────────
+  app.get(
+    "/api/arc/people/access-requests",
+    { preHandler: [requireView, requireArcPeopleOwner] },
+    async (request) => listArcPersonAccessRequests({ status: (request.query || {}).status })
+  );
+
+  app.post(
+    "/api/arc/people/access-requests/:requestId/decide",
+    { preHandler: [requireView, requireArcPeopleOwner] },
+    async (request) =>
+      decideArcPersonAccessRequest(
+        request.params.requestId,
+        readBody(request),
+        currentEmployee(request)
+      )
   );
 
   app.get(

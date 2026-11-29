@@ -468,6 +468,15 @@ const arcMenuList = [
     staffOk: true,
     color: "#38bdf8",
   },
+  {
+    // 내 인사카드 열람 요청(P20) — 직원이 자기 카드의 필요한 항목만 대표에게 승인받습니다.
+    to: "/admin/arc/my-card",
+    label: "내 인사카드",
+    description: "필요한 항목만 승인 요청",
+    matchStartsWith: "/admin/arc/my-card",
+    staffOk: true,
+    color: "#a3e635",
+  },
 ];
 
 // 총괄 계정(yoonhee1021)은 응급안전이 주 화면이라 그룹을 펼친 채로 시작합니다.
