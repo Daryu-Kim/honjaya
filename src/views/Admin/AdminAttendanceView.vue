@@ -439,8 +439,9 @@
         <div class="panel-head">
           <h2>위치 확인 설정</h2>
           <p>
-            출퇴근 버튼을 누른 순간 기기의 위치를 한 번만 받아 매장과의 거리를
-            서버에서 계산합니다. 상시 추적하지 않습니다.
+            매장 위도·경도를 직접 입력해 지정합니다. 출퇴근 버튼을 누른 순간
+            기기의 위치를 한 번만 받아 매장과의 거리를 서버에서 계산하며, 상시
+            추적하지 않습니다.
           </p>
         </div>
 
@@ -456,7 +457,7 @@
             }}
           </span>
           <span class="muted">
-            현재 좌표:
+            저장된 좌표:
             {{
               settings.storeLat === null
                 ? "—"
@@ -471,6 +472,39 @@
         </div>
 
         <form class="form-grid" @submit.prevent="saveSettings">
+          <label>
+            매장 위도
+            <input
+              v-model="settings.storeLatText"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="예: 37.517200"
+            />
+          </label>
+          <label>
+            매장 경도
+            <input
+              v-model="settings.storeLngText"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="예: 127.047300"
+            />
+          </label>
+          <div class="coord-hint">
+            <p class="muted">
+              위·경도를 직접 입력해 매장 위치를 지정합니다. 두 칸을 모두 비우면
+              위치 확인이 "미설정" 상태가 됩니다.
+            </p>
+            <a
+              v-if="storeMapLink"
+              :href="storeMapLink"
+              target="_blank"
+              rel="noopener noreferrer"
+              >카카오맵에서 이 좌표 확인</a
+            >
+          </div>
           <label>
             위치 확인 방식
             <select v-model="settings.geofenceMode">
@@ -527,9 +561,17 @@
               type="button"
               class="ghost-button"
               :disabled="busy"
-              @click="captureStoreLocation"
+              @click="fillStoreCoordinateFromDevice"
             >
-              현재 위치를 매장 위치로 저장
+              기기 위치로 좌표 채우기
+            </button>
+            <button
+              type="button"
+              class="ghost-button"
+              :disabled="busy"
+              @click="clearStoreCoordinate"
+            >
+              좌표 비우기
             </button>
             <button type="submit" class="primary-button" :disabled="busy">
               설정 저장
@@ -620,6 +662,8 @@ const correctionFilter = ref("");
 const settings = reactive({
   storeLat: null,
   storeLng: null,
+  storeLatText: "",
+  storeLngText: "",
   geofenceRadiusM: 150,
   geofenceMode: "BLOCK",
   maxAccuracyM: 120,
@@ -673,6 +717,20 @@ const monthLabel = computed(() => {
   if (!year || !mon) return "이번 달";
 
   return `${year}년 ${Number(mon)}월`;
+});
+
+const storeMapLink = computed(() => {
+  const latText = String(settings.storeLatText ?? "").trim();
+  const lngText = String(settings.storeLngText ?? "").trim();
+
+  if (!latText || !lngText) return "";
+
+  const lat = Number(latText);
+  const lng = Number(lngText);
+
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return "";
+
+  return `https://map.kakao.com/link/search/${lat},${lng}`;
 });
 
 function roleLabel(role) {
@@ -747,6 +805,10 @@ async function loadSettings() {
   try {
     const data = await fetchAttendanceSettings();
     Object.assign(settings, data?.settings || {});
+    settings.storeLatText =
+      settings.storeLat === null ? "" : String(settings.storeLat);
+    settings.storeLngText =
+      settings.storeLng === null ? "" : String(settings.storeLng);
   } catch (error) {
     setError(error);
   }
@@ -824,21 +886,47 @@ async function decide(item, status) {
   }
 }
 
-async function captureStoreLocation() {
+function parseStoreCoordinate() {
+  const latText = String(settings.storeLatText ?? "").trim();
+  const lngText = String(settings.storeLngText ?? "").trim();
+
+  // 두 칸을 모두 비우면 좌표 미설정(위치 판정 없음) 상태로 저장합니다.
+  if (!latText && !lngText) return { lat: null, lng: null };
+
+  if (!latText || !lngText) {
+    throw new Error("매장 위도와 경도를 모두 입력하거나, 둘 다 비워 주세요.");
+  }
+
+  const lat = Number(latText);
+  const lng = Number(lngText);
+
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+    throw new Error(
+      "위도는 -90 이상 90 이하 숫자로 입력해 주세요. (예: 37.517200)"
+    );
+  }
+
+  if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+    throw new Error(
+      "경도는 -180 이상 180 이하 숫자로 입력해 주세요. (예: 127.047300)"
+    );
+  }
+
+  return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+}
+
+async function fillStoreCoordinateFromDevice() {
   if (busy.value) return;
 
   busy.value = true;
 
   try {
     const location = await readDeviceLocation();
-    settings.storeLat = Number(location.latitude.toFixed(6));
-    settings.storeLng = Number(location.longitude.toFixed(6));
-    await saveAttendanceSettings({
-      storeLat: settings.storeLat,
-      storeLng: settings.storeLng,
-    });
-    setNotice("현재 위치를 매장 위치로 저장했어요.");
-    await loadSettings();
+    settings.storeLatText = String(Number(location.latitude.toFixed(6)));
+    settings.storeLngText = String(Number(location.longitude.toFixed(6)));
+    setNotice(
+      "기기 위치를 좌표 칸에 채웠어요. 값이 맞는지 확인한 뒤 [설정 저장]을 눌러 주세요."
+    );
   } catch (error) {
     setError(error);
   } finally {
@@ -846,13 +934,50 @@ async function captureStoreLocation() {
   }
 }
 
+function clearStoreCoordinate() {
+  settings.storeLatText = "";
+  settings.storeLngText = "";
+  setNotice(
+    "좌표를 비웠어요. [설정 저장]을 누르면 위치 확인이 미설정 상태가 됩니다."
+  );
+}
+
 async function saveSettings() {
   if (busy.value) return;
+
+  let coordinate;
+
+  try {
+    coordinate = parseStoreCoordinate();
+  } catch (error) {
+    setError(error);
+
+    return;
+  }
+
+  const wasConfigured =
+    settings.storeLat !== null && settings.storeLng !== null;
+  const willConfigured = coordinate.lat !== null && coordinate.lng !== null;
+  const moved =
+    willConfigured &&
+    wasConfigured &&
+    (Math.abs(coordinate.lat - settings.storeLat) > 0.000001 ||
+      Math.abs(coordinate.lng - settings.storeLng) > 0.000001);
+
+  if (wasConfigured !== willConfigured || moved) {
+    const message = willConfigured
+      ? "매장 좌표를 저장하면 전 직원의 출퇴근 위치 판정 기준이 바뀝니다. 저장할까요?"
+      : "매장 좌표를 비우면 위치 확인이 '미설정' 상태가 되어 전 직원의 위치 판정이 사라집니다. 저장할까요?";
+
+    if (!window.confirm(message)) return;
+  }
 
   busy.value = true;
 
   try {
     await saveAttendanceSettings({
+      storeLat: coordinate.lat,
+      storeLng: coordinate.lng,
       geofenceMode: settings.geofenceMode,
       geofenceRadiusM: Number(settings.geofenceRadiusM) || 150,
       maxAccuracyM: Number(settings.maxAccuracyM) || 120,
@@ -1215,6 +1340,25 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.coord-hint {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+
+  p {
+    margin: 0;
+  }
+
+  a {
+    color: #67e8f9;
+    font-weight: 700;
+    text-decoration: underline;
+  }
 }
 
 .settings-status {

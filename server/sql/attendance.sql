@@ -82,7 +82,7 @@ create index if not exists staff_attendance_corrections_employee_idx
   on public.staff_attendance_corrections (employee_id, created_at desc);
 
 -- ── 근태 설정(단일 행) ──────────────────────────────────────────────────────
--- 매장 좌표는 사장·최윤희가 매장에서 [현재 위치를 매장 위치로 저장] 을 눌러 한 번만 넣습니다.
+-- 매장 좌표는 사장·최윤희가 근태 설정에서 위도·경도를 직접 입력해 지정합니다.
 -- 좌표가 비어 있으면 지오펜스는 자동으로 꺼진 것으로 봅니다(설정 전 잠금 방지).
 create table if not exists public.staff_attendance_settings (
   id                       boolean primary key default true check (id),

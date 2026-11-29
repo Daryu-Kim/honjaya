@@ -140,6 +140,26 @@ function readCoordinate(value) {
   return number;
 }
 
+function hasCoordinateField(input, key) {
+  return Object.prototype.hasOwnProperty.call(input, key);
+}
+
+function isEmptyCoordinate(value) {
+  return value === null || value === undefined || String(value).trim() === "";
+}
+
+// 직접 입력한 매장 좌표는 범위를 벗어나면 지오펜스 판정이 통째로 어긋나므로
+// 화면 검증과 별개로 서버에서 한 번 더 막습니다.
+function readStoreCoordinate(value, limit) {
+  const number = Number(value);
+
+  if (!Number.isFinite(number) || Math.abs(number) > limit) {
+    return null;
+  }
+
+  return Number(number.toFixed(6));
+}
+
 async function loadSettings() {
   const { rows } = await pool.query(
     `select * from public.staff_attendance_settings where id = true`
@@ -899,13 +919,41 @@ export async function updateSettings(input = {}, employee = null, ip = "") {
   assertEmployee(employee);
 
   const current = await loadSettings();
-  const hasLat = input.storeLat !== undefined && input.storeLat !== null;
-  const hasLng = input.storeLng !== undefined && input.storeLng !== null;
-  const nextLat = hasLat ? readCoordinate(input.storeLat) : current.storeLat;
-  const nextLng = hasLng ? readCoordinate(input.storeLng) : current.storeLng;
+  const hasLat = hasCoordinateField(input, "storeLat");
+  const hasLng = hasCoordinateField(input, "storeLng");
+  let nextLat = current.storeLat;
+  let nextLng = current.storeLng;
 
-  if ((hasLat && nextLat === null) || (hasLng && nextLng === null)) {
-    throw badRequest("매장 좌표를 읽지 못했어요. 다시 시도해 주세요.");
+  if (hasLat || hasLng) {
+    if (!hasLat || !hasLng) {
+      throw badRequest("매장 위도와 경도를 함께 보내 주세요.");
+    }
+
+    const latEmpty = isEmptyCoordinate(input.storeLat);
+    const lngEmpty = isEmptyCoordinate(input.storeLng);
+
+    if (latEmpty && lngEmpty) {
+      // 두 값을 모두 비우면 "매장 위치 미설정" 상태로 돌아갑니다.
+      nextLat = null;
+      nextLng = null;
+    } else if (latEmpty || lngEmpty) {
+      throw badRequest("매장 위도와 경도를 모두 넣거나, 둘 다 비워 주세요.");
+    } else {
+      nextLat = readStoreCoordinate(input.storeLat, 90);
+      nextLng = readStoreCoordinate(input.storeLng, 180);
+
+      if (nextLat === null) {
+        throw badRequest(
+          "매장 위도는 -90 이상 90 이하 숫자로 넣어 주세요. (예: 37.517200)"
+        );
+      }
+
+      if (nextLng === null) {
+        throw badRequest(
+          "매장 경도는 -180 이상 180 이하 숫자로 넣어 주세요. (예: 127.047300)"
+        );
+      }
+    }
   }
 
   const mode = String(input.geofenceMode ?? current.geofenceMode).trim().toUpperCase();
@@ -979,7 +1027,16 @@ export async function updateSettings(input = {}, employee = null, ip = "") {
     action: "ATTENDANCE_SETTINGS_UPDATE",
     targetType: "attendance_settings",
     targetId: "settings",
-    detail: { mode, radius, maxAccuracy, autoBreak, autoBreakOver, standardStart },
+    detail: {
+      mode,
+      radius,
+      maxAccuracy,
+      autoBreak,
+      autoBreakOver,
+      standardStart,
+      storeLat: nextLat,
+      storeLng: nextLng,
+    },
     ip,
   });
 

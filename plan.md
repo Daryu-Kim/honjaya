@@ -2885,7 +2885,8 @@ insert/select 성공. 임시 스크립트와 클러스터는 삭제함.
   이번 주/월 합계, 동료 현황(`attendance.view`), 안내문 "버튼을 누른 순간 1회만 위치를 확인하며, 상시 추적하지 않습니다."
 * `AdminAttendanceView.vue` (`/admin/attendance`, 라우터 `meta.permission = attendance.self`):
   탭을 권한에 따라 동적으로 구성 — 내 근태(+정정 요청) / 오늘 현황 / 월간 집계(인쇄·CSV) / 정정 요청 / 설정.
-  설정 탭에 **[현재 위치를 매장 위치로 저장]**.
+  설정 탭: **매장 위도·경도 직접 입력**으로 좌표 지정(기기 위치는 "좌표 채우기" 보조 버튼으로만 사용),
+  좌표 비우기 → "미설정" 복귀, 카카오맵으로 좌표 확인 링크.
 
 ### 남은 일 (P16 이후)
 
@@ -2910,8 +2911,25 @@ insert/select 성공. 임시 스크립트와 클러스터는 삭제함.
 ### 배포 시 확인
 
 * api 컨테이너는 `AUTO_SCHEMA=1` 이라 **재시작만으로** `attendance.sql` 이 적용됩니다(테이블 3개 + 권한 백필).
-* 배포 후 사장·최윤희가 `/admin/attendance` → 설정 → **[현재 위치를 매장 위치로 저장]** 을 한 번 눌러야
+* 배포 후 사장·최윤희가 `/admin/attendance` → 설정 → **매장 위도·경도 직접 입력** 후 [설정 저장] 을 해야
   지오펜스가 켜집니다(그 전에는 "미설정"으로 통과).
+
+### 수정 (2026-11-29, 매장 좌표 직접 입력)
+
+* 요청: "현재 위치를 매장 위치로 저장" 대신 좌표를 직접 지정.
+* `AdminAttendanceView.vue` 설정 탭
+  * `매장 위도` / `매장 경도` 텍스트 입력(문자열 상태 `storeLatText`/`storeLngText`, 저장 시 숫자 변환).
+  * 저장 전 클라이언트 검증: 둘 다 입력 또는 둘 다 비움, 위도 -90~90 / 경도 -180~180, 소수 6자리 반올림.
+  * 좌표가 바뀌거나(또는 비워지면) `window.confirm` 으로 전 직원 판정 기준 변경을 한 번 확인.
+  * `기기 위치로 좌표 채우기` = `readDeviceLocation()` 결과를 **입력칸에만** 채움(자동 저장 안 함).
+  * `좌표 비우기` = 입력칸만 비움 → 저장 시 "미설정".
+  * 입력한 좌표를 카카오맵에서 바로 확인하는 링크(`https://map.kakao.com/link/search/{lat},{lng}`).
+* `server/src/attendance.js` `updateSettings`
+  * `storeLat`/`storeLng` **키가 있을 때만** 갱신(둘 중 하나만 오면 400).
+  * `null`/`""` 둘 다 오면 좌표 삭제(미설정). 한쪽만 비면 400.
+  * `readStoreCoordinate(value, limit)` 로 범위 검증(위도 90 / 경도 180 초과 시 400).
+  * 감사 로그 detail 에 `storeLat`/`storeLng` 추가.
+* 검증: `npm run lint` 0 errors, `npm run build` 성공.
 
 ---
 
