@@ -180,6 +180,13 @@ const menuList = [
     permission: "contract.self",
   },
   {
+    to: "/admin/alerts",
+    label: "업무 알림",
+    description: "진상·호출 문자 알림",
+    matchStartsWith: "/admin/alerts",
+    permission: "alert.send",
+  },
+  {
     to: "/admin/sales",
     label: "매출 통계",
     description: "기간별 매출 분석",

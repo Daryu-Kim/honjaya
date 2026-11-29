@@ -74,6 +74,21 @@
             </div>
 
             <div class="form-group">
+              <label for="newPhone">전화번호(선택)</label>
+              <input
+                id="newPhone"
+                v-model="createForm.phone"
+                type="tel"
+                maxlength="13"
+                autocomplete="off"
+                placeholder="예: 010-1234-5678"
+              />
+              <small class="hint">
+                업무 알림 문자를 받을 번호예요. 비워 두면 문자를 받을 수 없어요.
+              </small>
+            </div>
+
+            <div class="form-group">
               <label for="newPassword">비밀번호</label>
               <input
                 id="newPassword"
@@ -176,6 +191,7 @@
               <tr>
                 <th>아이디</th>
                 <th>이름</th>
+                <th>연락처</th>
                 <th>역할</th>
                 <th>권한</th>
                 <th>상태</th>
@@ -192,6 +208,7 @@
                     {{ employee.titleLabel || employee.title }}
                   </span>
                 </td>
+                <td class="mono">{{ employee.phone || "-" }}</td>
                 <td>{{ roleLabel(employee.role) }}</td>
                 <td class="permission-cell">
                   {{ permissionSummary(employee) }}
@@ -274,6 +291,21 @@
               <small v-if="editTarget.isArcDirector" class="hint">
                 ARC 대표(RN) 직위는 응급안전 권한 관리 화면에서만 바꿀 수
                 있어요.
+              </small>
+            </div>
+
+            <div class="form-group">
+              <label for="editPhone">전화번호(선택)</label>
+              <input
+                id="editPhone"
+                v-model="editForm.phone"
+                type="tel"
+                maxlength="13"
+                autocomplete="off"
+                placeholder="예: 010-1234-5678"
+              />
+              <small class="hint">
+                업무 알림 문자를 받을 번호예요. 비워 두면 문자를 받을 수 없어요.
               </small>
             </div>
 
@@ -456,6 +488,7 @@ const createForm = reactive({
   loginId: "",
   name: "",
   title: "",
+  phone: "",
   password: "",
   role: "STAFF",
   useCustom: false,
@@ -466,6 +499,7 @@ const editTarget = ref(null);
 const editForm = reactive({
   name: "",
   title: "",
+  phone: "",
   role: "STAFF",
   isActive: true,
   useCustom: false,
@@ -544,6 +578,7 @@ function resetCreateForm() {
   createForm.loginId = "";
   createForm.name = "";
   createForm.title = "";
+  createForm.phone = "";
   createForm.password = "";
   createForm.role = "STAFF";
   createForm.useCustom = false;
@@ -585,6 +620,7 @@ async function submitCreate() {
       title: createForm.title.trim(),
       password: createForm.password,
       role: createForm.role,
+      phone: createForm.phone.trim(),
       permissions:
         createForm.useCustom && !isOwnerRole(createForm.role)
           ? [...createForm.permissions]
@@ -607,6 +643,7 @@ function startEdit(employee) {
   editTarget.value = employee;
   editForm.name = employee.name || "";
   editForm.title = employee.title || "";
+  editForm.phone = employee.phone || "";
   editForm.role = employee.role;
   editForm.isActive = employee.isActive !== false;
   editForm.useCustom = Boolean(employee.permissionOverrides);
@@ -655,6 +692,7 @@ async function submitEdit() {
   const payload = {
     name,
     title: editTarget.value.isArcDirector ? undefined : editForm.title.trim(),
+    phone: editForm.phone.trim(),
     role: editForm.role,
     isActive: editForm.isActive,
   };

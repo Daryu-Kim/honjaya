@@ -121,6 +121,10 @@ export const PERMISSIONS = {
   CONTRACT_SELF: "contract.self",
   CONTRACT_VIEW: "contract.view",
   CONTRACT_MANAGE: "contract.manage",
+  // P17 직원 업무 알림(문자). send=발송, view=발송 이력 조회, manage=수신자·설정 관리.
+  ALERT_SEND: "alert.send",
+  ALERT_VIEW: "alert.view",
+  ALERT_MANAGE: "alert.manage",
 };
 
 const STAFF_PERMISSIONS = [
@@ -141,6 +145,10 @@ const STAFF_PERMISSIONS = [
   PERMISSIONS.ATTENDANCE_SELF,
   // P16 — 근로계약서도 전 직원이 "본인 것"은 봐야 합니다(서명·확인 사본).
   PERMISSIONS.CONTRACT_SELF,
+  // P17 — 업무 알림 문자는 직원 누구나 보내고(진상·손님 호출) 이력을 볼 수 있습니다.
+  // (수신자 선택 화면에서 번호는 마스킹되어 보입니다)
+  PERMISSIONS.ALERT_SEND,
+  PERMISSIONS.ALERT_VIEW,
   // 응급안전관리센터(ARC) 기본 권한은 roleDefaultArcPermissions 가 따로 정합니다.
   // (P14S: 직원도 센터 입장·비서·교육·자기 상비약·사용대장은 기본으로 봅니다)
 ];
@@ -174,6 +182,8 @@ const MANAGER_PERMISSIONS = [
   // P16 — 근로계약서 작성·발송·보관도 최윤희가 맡습니다(사장과 동일).
   PERMISSIONS.CONTRACT_VIEW,
   PERMISSIONS.CONTRACT_MANAGE,
+  // P17 — 알림 수신자 명단·설정 관리.
+  PERMISSIONS.ALERT_MANAGE,
 ];
 
 const OWNER_PERMISSIONS = [
@@ -248,6 +258,9 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.CONTRACT_SELF]: "본인 근로계약서 확인·서명",
   [PERMISSIONS.CONTRACT_VIEW]: "전체 근로계약서 열람",
   [PERMISSIONS.CONTRACT_MANAGE]: "근로계약서 작성·발송·취소",
+  [PERMISSIONS.ALERT_SEND]: "업무 알림 문자 발송",
+  [PERMISSIONS.ALERT_VIEW]: "알림 발송 이력 조회",
+  [PERMISSIONS.ALERT_MANAGE]: "알림 수신자·설정 관리",
 };
 
 export const PERMISSION_GROUPS = [
@@ -335,6 +348,15 @@ export const PERMISSION_GROUPS = [
       PERMISSIONS.CONTRACT_SELF,
       PERMISSIONS.CONTRACT_VIEW,
       PERMISSIONS.CONTRACT_MANAGE,
+    ],
+  },
+  {
+    key: "alert",
+    label: "업무 알림",
+    permissions: [
+      PERMISSIONS.ALERT_SEND,
+      PERMISSIONS.ALERT_VIEW,
+      PERMISSIONS.ALERT_MANAGE,
     ],
   },
   {

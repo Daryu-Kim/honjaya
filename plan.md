@@ -3036,6 +3036,75 @@ insert/select 성공. 임시 스크립트와 클러스터는 삭제함.
 
 ---
 
+## 3-24. P17 — Staff work alerts (SMS) (2026-11-30)
+
+### Goal
+
+Let any staff member push a short SMS to selected co-workers from the POS or the admin page,
+e.g. "12번 테이블 진상, 닉네임 X". Recipients are picked by hand on every send; phone numbers live
+on the employee account.
+
+### Decisions
+
+* Phone number is stored on the employee account (`employees.phone`) and edited in `/admin/employees`.
+* Recipients are **manually selected** every send (no automatic "on duty only" default).
+* **No Discord** channel for this feature (user decision).
+* Solapi is already configured in the server `.env`; dry-run banner shows only when provider != solapi.
+* Recipients only ever see masked numbers (`010-****-1234`).
+
+### DB (`server/sql/alerts.sql`)
+
+* `employees.phone` — `text not null default ''`, one-time backfill from `arc_people` (by `employee_id`,
+  fallback lowercase `login_id`).
+* `staff_alerts` — `kind` (COMPLAINT/CALL/CLEAN/STOCK/ETC), `level` (INFO/WARN/CRITICAL),
+  `table_number` 1–99, `table_nickname`, `message`, `sms_text`, `provider`, `dry_run`,
+  `target/sent/failed/skipped_count`, `created_by` → `employees`, `created_by_name`, `created_at`.
+* `staff_alert_recipients` — per-recipient row (`alert_id` cascade, `employee_id` set null,
+  `employee_name`, `phone`, `status` PENDING/SENT/FAILED/SKIPPED, `error`, `provider_message_id`, `sent_at`).
+* Indexes: `staff_alerts_created_at_idx`, `staff_alerts_table_created_idx`, `staff_alert_recipients_alert_idx`.
+* Registered in `server/scripts/apply-schema.mjs` after `contracts.sql` (AUTO_SCHEMA=1 applies it on boot).
+  Counts are always recomputed from recipient rows so history stays consistent after retries.
+
+### Server
+
+* `server/src/alerts.js` — kinds/labels, phone normalize+mask, `composeAlertText` (single source of the
+  message format), draft validation, recipient lookup, preview, send, list, retry, count refresh.
+* `server/src/routes/api/alerts.js` — `GET /api/alerts/options`, `GET /api/alerts/recipients`,
+  `GET /api/alerts`, `POST /api/alerts/preview`, `POST /api/alerts`, `POST /api/alerts/:id/retry`.
+* Permissions: `alert.send` + `alert.view` (default for all staff), `alert.manage` (manager/owner),
+  new `업무 알림` permission group, labels added to `PERMISSION_LABELS`.
+* `server/src/routes/api/admin.js` — `phone` added to employee GET/POST/PATCH + audit detail, validated as
+  9–11 digits (empty allowed) and formatted as `010-1234-5678`.
+
+### Front end
+
+* `src/lib/alerts.js` — UI constants, `composeAlertText` mirror, API wrappers, time formatter.
+* `src/views/Admin/AdminAlertsView.vue` (`/admin/alerts`, menu "업무 알림") — 발송/이력 tabs, kind chips that
+  prefill the message, table number + nickname, recipient checkboxes with masked phones and 근무 중 badge,
+  live preview (SMS/LMS), inline two-step confirm, history cards with counts and 재발송.
+* `src/views/Admin/AdminEmployeeView.vue` — 전화번호 input in create/edit forms + 연락처 column.
+* `src/views/Tablet/TabletAdminView.vue` — "직원 알림" section in the table detail modal (5 kind buttons) and a
+  compact send modal (kind chips, message, recipient list, preview). Visible only with `alert.send`.
+
+### Safety limits
+
+* 1 alert per table per 60 s (`429`), 60 recipients per day, max 20 recipients per send.
+* Message 2–300 chars, nickname ≤ 30 chars, table number 1–99.
+* Body is built on the server; the client preview is informational only.
+
+### Deploy checklist
+
+* `docker compose up -d --build api` (AUTO_SCHEMA applies `alerts.sql`; `employees.phone` is added).
+* Solapi keys already exist in the server `.env`; verify with `/api/alerts/options` → `messaging.credentialsReady`.
+* Enter phone numbers in `/admin/employees` before the first send.
+
+### Remaining work
+
+* 2nd pass: dashboard "오늘 알림" card, unread badge/read tracking, settings tab, statistics.
+* 3rd pass: 알림톡, scheduled sends, editable templates. (Discord excluded by user.)
+
+---
+
 ## 4. Open questions
 
 1. ~~**₩30,000 point-redemption threshold**: before or after discount?~~ → **resolved in P5**: after discount, before point deduction.

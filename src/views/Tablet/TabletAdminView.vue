@@ -489,6 +489,25 @@
             </div>
           </div>
 
+          <div v-if="canSendStaffAlert" class="modal-section">
+            <h4>직원 알림</h4>
+            <p class="table-alert-hint">
+              진상 응대나 손님 호출처럼 바로 알려야 할 일을 직원들에게 문자로
+              보냅니다.
+            </p>
+            <div class="table-alert-kind-row">
+              <button
+                v-for="kind in ALERT_KINDS"
+                :key="`table-alert-${kind.value}`"
+                type="button"
+                class="table-alert-kind-button"
+                @click="openTableAlertModal(selectedTable, kind.value)"
+              >
+                {{ kind.emoji }} {{ kind.label }}
+              </button>
+            </div>
+          </div>
+
           <div class="modal-section">
             <h4>전체 주문 내용</h4>
             <div v-if="selectedTableOrders.length > 0" class="table-order-list">
@@ -762,6 +781,126 @@
             @click="saveTableNickname"
           >
             {{ tableNicknameModalState.isSaving ? "저장 중..." : "저장" }}
+          </button>
+        </div>
+      </div>
+    </transition>
+
+    <!-- 직원 알림 모달 -->
+    <transition name="fade">
+      <div
+        v-if="tableAlertModalState.isOpen"
+        class="modal-overlay"
+        @click.self="closeTableAlertModal"
+      >
+        <div class="modal-card table-alert-modal">
+          <div class="modal-head">
+            <div>
+              <h3>직원 알림</h3>
+              <p>
+                {{ tableAlertModalState.tableLabel }}
+                <template v-if="tableAlertModalState.nickname">
+                  · {{ tableAlertModalState.nickname }}
+                </template>
+              </p>
+            </div>
+            <button
+              type="button"
+              class="close-button"
+              @click="closeTableAlertModal"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div class="modal-section">
+            <div class="table-alert-kind-row">
+              <button
+                v-for="kind in ALERT_KINDS"
+                :key="`alert-kind-${kind.value}`"
+                type="button"
+                class="table-alert-kind-button"
+                :class="{ active: tableAlertModalState.kind === kind.value }"
+                @click="selectTableAlertKind(kind.value)"
+              >
+                {{ kind.emoji }} {{ kind.label }}
+              </button>
+            </div>
+
+            <textarea
+              v-model="tableAlertModalState.message"
+              class="table-alert-message"
+              rows="3"
+              :maxlength="MAX_ALERT_MESSAGE"
+              placeholder="예: 욕설·항의 중, 응대 주의"
+            ></textarea>
+
+            <div class="table-alert-recipient-head">
+              <strong>받을 직원</strong>
+              <button
+                type="button"
+                class="nickname-change-button"
+                @click="toggleTableAlertAll"
+              >
+                {{ tableAlertAllSelected ? "선택 해제" : "전체 선택" }}
+              </button>
+            </div>
+
+            <p
+              v-if="tableAlertModalState.isLoadingRecipients"
+              class="table-alert-hint"
+            >
+              직원 목록을 불러오는 중...
+            </p>
+            <div v-else class="table-alert-recipient-list">
+              <label
+                v-for="person in tableAlertModalState.recipients"
+                :key="`alert-recipient-${person.id}`"
+                class="table-alert-recipient"
+                :class="{ 'is-disabled': !person.hasPhone }"
+              >
+                <input
+                  v-model="tableAlertModalState.recipientIds"
+                  type="checkbox"
+                  :value="person.id"
+                  :disabled="!person.hasPhone"
+                />
+                <span class="table-alert-recipient-name">{{
+                  person.name
+                }}</span>
+                <span v-if="person.onDuty" class="table-alert-badge">
+                  근무 중
+                </span>
+                <em>{{
+                  person.hasPhone ? person.phoneMasked : "번호 없음"
+                }}</em>
+              </label>
+            </div>
+
+            <p class="table-alert-preview">{{ tableAlertPreviewText }}</p>
+            <p class="table-alert-hint">
+              {{ tableAlertSmsType }} ·
+              {{ tableAlertModalState.recipientIds.length }}명에게 보냅니다.
+            </p>
+            <p
+              v-if="tableAlertModalState.error"
+              class="table-nickname-modal-error"
+            >
+              {{ tableAlertModalState.error }}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            class="confirm-button"
+            :disabled="!tableAlertCanSend"
+            @click="sendTableAlert"
+          >
+            {{
+              tableAlertModalState.isSending
+                ? "보내는 중..."
+                : "알림 문자 보내기"
+            }}
           </button>
         </div>
       </div>
@@ -1887,7 +2026,16 @@ import {
   tableLabelOf,
   zoneLabel,
 } from "@/lib/tableMaster";
-import { staffLogout } from "@/lib/staffAuth.js";
+import { hasPermission, staffLogout, staffAuthState } from "@/lib/staffAuth.js";
+import {
+  ALERT_KINDS,
+  alertKindOf,
+  alertSmsTypeOf,
+  composeAlertText,
+  fetchAlertRecipients,
+  MAX_ALERT_MESSAGE,
+  sendAlert,
+} from "@/lib/alerts";
 import PrepaidSellModal from "@/components/tablet/PrepaidSellModal.vue";
 import GiftSellModal from "@/components/tablet/GiftSellModal.vue";
 
@@ -2003,6 +2151,60 @@ const tableNicknameModalError = computed(() => {
   if (!tableNicknameModalState.value.isOpen) return "";
 
   return getTableNicknameErrorMessage(tableNicknameModalState.value.nickname);
+});
+
+// P17 — 테이블 상세에서 바로 보내는 직원 업무 알림(문자).
+const tableAlertModalState = ref({
+  isOpen: false,
+  tableNumber: "",
+  tableLabel: "",
+  nickname: "",
+  kind: "COMPLAINT",
+  message: "",
+  recipientIds: [],
+  recipients: [],
+  isLoadingRecipients: false,
+  isSending: false,
+  error: "",
+});
+
+const canSendStaffAlert = computed(() => hasPermission("alert.send"));
+
+const tableAlertAllSelected = computed(() => {
+  const selectable = tableAlertModalState.value.recipients.filter(
+    (person) => person.hasPhone
+  );
+
+  return (
+    selectable.length > 0 &&
+    selectable.every((person) =>
+      tableAlertModalState.value.recipientIds.includes(person.id)
+    )
+  );
+});
+
+const tableAlertPreviewText = computed(() =>
+  composeAlertText({
+    kind: tableAlertModalState.value.kind,
+    tableNumber: tableAlertModalState.value.tableNumber,
+    nickname: tableAlertModalState.value.nickname,
+    message: tableAlertModalState.value.message,
+    senderName: staffAuthState.employee?.name || "",
+  })
+);
+
+const tableAlertSmsType = computed(() =>
+  alertSmsTypeOf(tableAlertPreviewText.value)
+);
+
+const tableAlertCanSend = computed(() => {
+  const state = tableAlertModalState.value;
+
+  return (
+    !state.isSending &&
+    state.message.trim().length >= 2 &&
+    state.recipientIds.length > 0
+  );
 });
 
 const manualAddModalState = ref({
@@ -3452,6 +3654,126 @@ async function saveTableNickname() {
       state.isSaving = false;
     }
   }, "닉네임을 변경하는 중이에요.");
+}
+
+// P17 — 테이블 상세에서 바로 보내는 직원 업무 알림(문자).
+function emptyTableAlertState() {
+  return {
+    isOpen: false,
+    tableNumber: "",
+    tableLabel: "",
+    nickname: "",
+    kind: "COMPLAINT",
+    message: "",
+    recipientIds: [],
+    recipients: [],
+    isLoadingRecipients: false,
+    isSending: false,
+    error: "",
+  };
+}
+
+async function openTableAlertModal(table, kind = "COMPLAINT") {
+  if (!canSendStaffAlert.value) return;
+
+  if (!table?.tableNumber) {
+    alert("테이블 번호를 알 수 없어 알림을 보낼 수 없어요.");
+    return;
+  }
+
+  const kindInfo = alertKindOf(kind);
+
+  tableAlertModalState.value = {
+    ...emptyTableAlertState(),
+    isOpen: true,
+    tableNumber: String(table.tableNumber),
+    tableLabel: table.tableLabel || "",
+    nickname: table.tableNickname || "",
+    kind: kindInfo.value,
+    message: kindInfo.message,
+    isLoadingRecipients: true,
+  };
+
+  try {
+    const { recipients } = await fetchAlertRecipients();
+
+    if (!tableAlertModalState.value.isOpen) return;
+
+    tableAlertModalState.value.recipients = recipients;
+  } catch (error) {
+    console.error("알림 수신자 조회 실패:", error);
+    tableAlertModalState.value.error = "직원 목록을 불러오지 못했어요.";
+  } finally {
+    tableAlertModalState.value.isLoadingRecipients = false;
+  }
+}
+
+function closeTableAlertModal() {
+  tableAlertModalState.value = emptyTableAlertState();
+}
+
+function selectTableAlertKind(kind) {
+  const state = tableAlertModalState.value;
+  const next = alertKindOf(kind);
+  const previous = alertKindOf(state.kind);
+
+  // 직접 고쳐 쓴 문구는 덮어쓰지 않습니다.
+  if (!state.message.trim() || state.message === previous.message) {
+    state.message = next.message;
+  }
+
+  state.kind = next.value;
+}
+
+function toggleTableAlertAll() {
+  const state = tableAlertModalState.value;
+
+  if (tableAlertAllSelected.value) {
+    state.recipientIds = [];
+    return;
+  }
+
+  state.recipientIds = state.recipients
+    .filter((person) => person.hasPhone)
+    .map((person) => person.id);
+}
+
+async function sendTableAlert() {
+  const state = tableAlertModalState.value;
+
+  if (!state.isOpen || !tableAlertCanSend.value) return;
+
+  state.isSending = true;
+  state.error = "";
+
+  try {
+    const data = await sendAlert({
+      kind: state.kind,
+      tableNumber: state.tableNumber,
+      tableNickname: state.nickname,
+      message: state.message.trim(),
+      recipientIds: [...state.recipientIds],
+    });
+    const result = data?.alert || {};
+    const sent = Number(result.sentCount) || 0;
+    const failed = Number(result.failedCount) || 0;
+    let doneMessage = `${sent}명에게 알림 문자를 보냈어요.`;
+
+    if (failed > 0) {
+      doneMessage += ` 실패 ${failed}건은 /admin/alerts 에서 다시 보낼 수 있어요.`;
+    }
+
+    if (data?.messaging?.dryRun) {
+      doneMessage += " (검수 모드라 실제 문자는 나가지 않았어요)";
+    }
+
+    closeTableAlertModal();
+    alert(doneMessage);
+  } catch (error) {
+    console.error("알림 문자 발송 실패:", error);
+    state.error = error?.message || "알림 문자를 보내지 못했어요.";
+    state.isSending = false;
+  }
 }
 
 function openManualAddModal(table) {
@@ -5404,6 +5726,118 @@ onUnmounted(() => {
   font-size: 12px;
   font-weight: 800;
   color: #fca5a5;
+}
+.table-alert-modal {
+  max-width: 520px;
+}
+.table-alert-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.62);
+}
+.table-alert-kind-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.table-alert-kind-button {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.table-alert-kind-button.active {
+  border-color: rgba(248, 113, 113, 0.72);
+  background: rgba(248, 113, 113, 0.18);
+  color: #fecaca;
+}
+.table-alert-message {
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.table-alert-message:focus {
+  outline: none;
+  border-color: rgba(99, 102, 241, 0.72);
+}
+.table-alert-recipient-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 14px 0 8px;
+}
+.table-alert-recipient-head strong {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.78);
+}
+.table-alert-recipient-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.table-alert-recipient {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+}
+.table-alert-recipient.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.table-alert-recipient input {
+  width: 18px;
+  height: 18px;
+  accent-color: #6366f1;
+}
+.table-alert-recipient-name {
+  font-size: 14px;
+  font-weight: 700;
+}
+.table-alert-recipient em {
+  margin-left: auto;
+  font-size: 12px;
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.55);
+}
+.table-alert-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.18);
+  color: #a7f3d0;
+  font-size: 11px;
+  font-weight: 800;
+}
+.table-alert-preview {
+  margin: 12px 0 0;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
 }
 .order-sheet-tag-preset-list,
 .selected-order-sheet-tag-list {

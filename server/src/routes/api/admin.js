@@ -25,6 +25,40 @@ function normalizeLoginId(value) {
   return String(value ?? "").trim().toLowerCase();
 }
 
+// P17 — 직원 연락처(업무 알림 문자 수신 번호). 숫자만 저장합니다.
+function phoneDigits(value) {
+  return String(value ?? "").replace(/[^0-9]/g, "");
+}
+
+function readPhoneInput(value) {
+  const digits = phoneDigits(value);
+
+  if (!digits) {
+    return "";
+  }
+
+  if (digits.length < 9 || digits.length > 11) {
+    throw new HttpError(400, "HJ400", "연락처는 숫자 9~11자리로 입력해 주세요.");
+  }
+
+  return digits;
+}
+
+// 저장은 숫자, 화면에는 010-1234-5678 형태로 보여 줍니다.
+function formatPhone(value) {
+  const digits = phoneDigits(value);
+
+  if (digits.length === 11) {
+    return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`;
+  }
+
+  if (digits.length === 10) {
+    return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+  }
+
+  return digits;
+}
+
 function mapEmployeeRow(row) {
   return {
     id: row.id,
@@ -35,6 +69,8 @@ function mapEmployeeRow(row) {
     // 표시용 직위 (예: 'ARC 대표(RN)')
     title: row.title || "",
     titleLabel: row.title || ROLE_LABELS[row.role] || row.role,
+    // 업무 알림 문자를 받을 번호 (없으면 빈 문자열)
+    phone: formatPhone(row.phone),
     isActive: row.is_active !== false,
     lastLoginAt: row.last_login_at,
     createdAt: row.created_at,
@@ -114,7 +150,7 @@ export function registerAdminRoutes(app) {
   app.get("/api/admin/employees", { preHandler: requireEmployeeManage }, async () => {
     const result = await pool.query(
       `select id, login_id, name, role, permissions, is_active, last_login_at, created_at, updated_at,
-              title, arc_permissions
+              title, arc_permissions, phone
           from public.employees
         order by
           case role when 'OWNER' then 0 when 'MANAGER' then 1 else 2 end,
@@ -175,12 +211,13 @@ export function registerAdminRoutes(app) {
 
     const id = randomUUID();
     const passwordHash = await hashPassword(password);
+    const phone = readPhoneInput(body.phone);
 
     const inserted = await pool.query(
-      `insert into public.employees (id, login_id, password_hash, name, role, permissions, title)
-       values ($1, $2, $3, $4, $5, $6, $7)
+      `insert into public.employees (id, login_id, password_hash, name, role, permissions, title, phone)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
        returning id, login_id, name, role, permissions, is_active, last_login_at, created_at, updated_at,
-                 title, arc_permissions`,
+                 title, arc_permissions, phone`,
       [
         id,
         loginId,
@@ -189,6 +226,7 @@ export function registerAdminRoutes(app) {
         role,
         storedPermissions,
         String(body.title ?? "").trim().slice(0, 40),
+        phone,
       ]
     );
 
@@ -197,7 +235,7 @@ export function registerAdminRoutes(app) {
       action: "EMPLOYEE_CREATE",
       targetType: "employee",
       targetId: id,
-      detail: { loginId, name, role, permissions: storedPermissions },
+      detail: { loginId, name, role, phone, permissions: storedPermissions },
       ip: request.ip,
       log: request.log,
     });
@@ -212,7 +250,7 @@ export function registerAdminRoutes(app) {
     const values = [];
 
     const current = await pool.query(
-      `select id, login_id, name, role, permissions, is_active, title, arc_permissions
+      `select id, login_id, name, role, permissions, is_active, title, arc_permissions, phone
          from public.employees
         where id = $1
         limit 1`,
@@ -270,6 +308,11 @@ export function registerAdminRoutes(app) {
       }
     }
 
+    if (body.phone !== undefined) {
+      values.push(readPhoneInput(body.phone));
+      updates.push(`phone = $${values.length}`);
+    }
+
     const permissionsInput = readPermissionsInput(body);
     const nextRole =
       body.role !== undefined ? String(body.role).trim().toUpperCase() : employee.role;
@@ -309,7 +352,7 @@ export function registerAdminRoutes(app) {
           set ${updates.join(", ")}, updated_at = now()
         where id = $${values.length}
         returning id, login_id, name, role, permissions, is_active, last_login_at, created_at, updated_at,
-                  title, arc_permissions`,
+                  title, arc_permissions, phone`,
       values
     );
 

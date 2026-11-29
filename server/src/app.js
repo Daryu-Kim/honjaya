@@ -5,6 +5,7 @@ import Fastify from "fastify";
 import { config } from "./config.js";
 import { HttpError, PG_MESSAGES, PG_STATUS } from "./http/errors.js";
 import { registerAdminRoutes } from "./routes/api/admin.js";
+import { registerAlertRoutes } from "./routes/api/alerts.js";
 import { registerArcRoutes } from "./routes/api/arc.js";
 import { registerAttendanceRoutes } from "./routes/api/attendance.js";
 import { registerContractRoutes } from "./routes/api/contracts.js";
@@ -225,6 +226,7 @@ export async function buildApp(options = {}) {
   registerArcRoutes(app);
   registerAttendanceRoutes(app);
   registerContractRoutes(app);
+  registerAlertRoutes(app);
 
   return app;
 }

@@ -38,6 +38,7 @@ export function createEmployee({
   title,
   password,
   role,
+  phone,
   permissions,
 }) {
   return apiPost("/api/admin/employees", {
@@ -46,6 +47,7 @@ export function createEmployee({
     title,
     password,
     role,
+    phone,
     permissions,
   });
 }

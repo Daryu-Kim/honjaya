@@ -14,6 +14,7 @@ import TabletAdminView from "@/views/Tablet/TabletAdminView.vue";
 import AdminDashboardView from "@/views/Admin/AdminDashboardView.vue";
 import AdminAttendanceView from "@/views/Admin/AdminAttendanceView.vue";
 import AdminContractsView from "@/views/Admin/AdminContractsView.vue";
+import AdminAlertsView from "@/views/Admin/AdminAlertsView.vue";
 import AdminSalesView from "@/views/Admin/AdminSalesView.vue";
 import AdminPaymentHistoryView from "@/views/Admin/AdminPaymentHistoryView.vue";
 import AdminPointHistoryView from "@/views/Admin/AdminPointHistoryView.vue";
@@ -173,6 +174,13 @@ const routes = [
         name: "admin-contracts",
         component: AdminContractsView,
         meta: { permission: "contract.self" },
+      },
+      {
+        // P17 업무 알림 문자 — 전 직원(alert.send)이 보낼 수 있습니다.
+        path: "alerts",
+        name: "admin-alerts",
+        component: AdminAlertsView,
+        meta: { permission: "alert.send" },
       },
       {
         path: "sales",
