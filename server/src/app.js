@@ -8,6 +8,8 @@ import { registerAdminRoutes } from "./routes/api/admin.js";
 import { registerAlertRoutes } from "./routes/api/alerts.js";
 import { registerArcRoutes } from "./routes/api/arc.js";
 import { registerAttendanceRoutes } from "./routes/api/attendance.js";
+import { registerChatRoutes } from "./routes/api/chat.js";
+import { registerCollabRoutes } from "./routes/api/collab.js";
 import { registerContractRoutes } from "./routes/api/contracts.js";
 import { registerCrmRoutes } from "./routes/api/crm.js";
 import { registerDiscordRoutes } from "./routes/api/discord.js";
@@ -104,6 +106,15 @@ export async function buildApp(options = {}) {
     }
   );
 
+  // 사내 메신저 파일 업로드: 조각(6MB)을 그대로 받아야 하므로 버퍼 파서를 등록합니다.
+  app.addContentTypeParser(
+    "application/octet-stream",
+    { parseAs: "buffer", bodyLimit: 8 * 1024 * 1024 },
+    (request, body, done) => {
+      done(null, body);
+    }
+  );
+
   // 폴링 구조라 같은 JSON 을 계속 내려줍니다. 압축만 켜도 전송량이 6~10배 줄어듭니다.
   await app.register(compress, { threshold: 1024 });
 
@@ -111,7 +122,7 @@ export async function buildApp(options = {}) {
     origin: config.corsOrigins.includes("*") ? true : config.corsOrigins,
     // 직원 로그인 쿠키(/api/staff, /api/admin)를 프런트 오리진에서도 쓸 수 있게 합니다.
     credentials: true,
-    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     // supabase-js 2.116+ 는 db.schema 기본값(public)을 Accept-Profile / Content-Profile
     // 헤더로 항상 보냅니다. upsert 는 X-Upsert 를 씁니다. 목록에 없으면 브라우저
     // preflight 가 막혀서 모든 요청이 실패합니다.
@@ -126,6 +137,7 @@ export async function buildApp(options = {}) {
       "range",
       "range-unit",
       "x-client-info",
+      "x-chunk-index",
       "x-supabase-api-version",
       "x-upsert",
     ],
@@ -146,7 +158,11 @@ export async function buildApp(options = {}) {
       return;
     }
 
-    await guard(request, { allowQueryKey: path === "/api/events" });
+    await guard(request, {
+      // EventSource·<img>/<video> 태그는 헤더를 지정할 수 없어서 예외 경로만 쿼리 키를 허용합니다.
+      // (anon key 는 원래 프론트 번들에 포함된 공개 값입니다.)
+      allowQueryKey: path === "/api/events" || path.startsWith("/api/chat/files/"),
+    });
   });
 
   app.setErrorHandler((error, request, reply) => {
@@ -227,6 +243,8 @@ export async function buildApp(options = {}) {
   registerAttendanceRoutes(app);
   registerContractRoutes(app);
   registerAlertRoutes(app);
+  registerChatRoutes(app);
+  registerCollabRoutes(app);
 
   return app;
 }

@@ -3321,6 +3321,104 @@ extras (동의 문구는 footer로 대체).
 
 ---
 
+## 3-29. P22 — 사내 메신저 (카카오톡형) + 협업 기능 (2026-12-01)
+
+Goal: a KakaoTalk-like internal messenger for the 3-person team plus the collaboration surface the
+owner asked for — 음성메시지, 대화 캡처, 예약 전송, 팀 캘린더, 할 일, 톡보드, 공지, 게시판, 채팅방 서랍.
+
+### Constraints confirmed with the owner
+
+* No SMS for chat (SolApi stays for P17 진상 알림 only). App-open → in-app toast; app-closed → Web Push.
+* Files/video follow KakaoTalk behaviour (send original, preview inline). Mobile must work fully.
+* Notification permission is requested **from an admin dashboard card** and can be re-requested after a
+  `denied` state (browser guide modal + 상태 다시 확인).
+* No voice/video calls (WebRTC needs TURN; a PWA cannot ring on a locked screen).
+* 3 employees, so polling (3 s in the room, 15 s for the global toast) instead of SSE/WebSocket.
+
+### Data model — `server/sql/chat.sql` (8 tables)
+
+`chat_rooms`, `chat_room_members` (notify_mode ALL/MENTION/OFF, is_pinned, last_read_at, left_at),
+`chat_messages`, `chat_attachments`, `chat_room_pins`, `chat_scheduled_messages`,
+`chat_push_subscriptions`, `chat_push_prefs`.
+
+### Data model — `server/sql/collab.sql` (6 tables)
+
+`team_events` + `team_event_attendees`, `team_todos`, `board_posts` + `board_comments` + `board_attachments`.
+
+Both files are registered in `server/scripts/apply-schema.mjs` `schemaFiles()` ⇒ `expectedTables()`
+picks them up, so `AUTO_SCHEMA=1` creates them on the next api boot.
+
+### Permissions (`server/src/auth/permissions.js`, `migrateChatPermissions`)
+
+| permission | owner | manager | staff |
+| --- | --- | --- | --- |
+| `chat.use` / `chat.create` | ✔ | ✔ | ✔ (`create` owner-only in practice) |
+| `chat.notice` | ✔ | ✔ | — |
+| `chat.manage` (방 관리·메시지 삭제) | ✔ | ✔ | — |
+| `board.write` | ✔ | ✔ | ✔ |
+| `board.manage` (공지 카테고리·고정) | ✔ | ✔ | — |
+| `calendar.manage` | ✔ | ✔ | — |
+| `todo.manage` (남의 할 일 편집) | ✔ | ✔ | — |
+
+Reads are gated by `chat.use`; writes re-check ownership inside the module (`updateTodo` allows the
+assignee to flip `status` only, `deleteEvent` allows the creator, etc.).
+
+### API surface
+
+* `/api/chat/*` — overview, employees, unread, rooms (list/create/detail/patch), messages
+  (list with `before` cursor / send), notice, pins, drawer, board (톡보드), search, scheduled,
+  uploads (`POST /api/chat/uploads` → chunk → `complete`, 6 MB chunks), push
+  (`config`/`subscribe`/`unsubscribe`/`prefs`/`test`), `GET|HEAD /api/chat/files/:storageName` (Range).
+* `/api/collab/*` — `summary`, events CRUD + `respond`, todos CRUD, board CRUD + comments.
+* `GET /api/collab/summary` powers the dashboard cards (오늘 일정 / 내 할 일 / 지연 / 최신 공지).
+
+### Push & scheduler
+
+* `server/src/chatPush.js` — VAPID via `web-push`; keys from `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`
+  / `VAPID_SUBJECT`, otherwise generated once and stored in `chat_push_prefs`.
+* `server/src/chatScheduler.js` — 30 s tick: flush `chat_scheduled_messages`, fire due
+  `team_events.remind_minutes` reminders, sweep stale upload sessions.
+* Mentions and `is_notice` messages bypass `notify_mode = OFF` (the owner's hard requirement).
+
+### Screens (admin shell)
+
+* `/admin/chat` — 3-pane messenger (room list / message list+composer / drawer side panel);
+  선택 모드 → `ChatCaptureDialog` (html-to-image) → 저장·공유·텍스트 복사.
+* `/admin/chat/calendar` — month grid, day panel, event modal (참석/불참, 수정, 삭제), create form.
+* `/admin/chat/todos` — 내 할 일 / 전체 필터, 진행 중·완료, 지연 강조.
+* `/admin/chat/board` — 공지/일반/자료 탭, 검색, 글쓰기(첨부), 상세 + 댓글.
+* Dashboard — `ChatNotifyCard` (알림 허용/끄기/재요청) + 오늘 일정·내 할 일·최신 공지 카드.
+
+### Files
+
+* Server: `chat.js`, `chatFiles.js`, `chatPush.js`, `collab.js`, `chatScheduler.js`,
+  `routes/api/chat.js`, `routes/api/collab.js`, `app.js`, `index.js`, `auth/permissions.js`,
+  `sql/chat.sql`, `sql/collab.sql`, `package.json` (`web-push`).
+* Client libs: `src/lib/chat.js`, `collab.js`, `push.js`, `toast.js`, `api.js` (`apiSendBinary`, `PUBLIC_API_KEY`).
+* Components: `src/components/chat/{ChatRoomList,ChatMessageList,ChatComposer,ChatSidePanel,ChatCaptureDialog,ChatNotifyCard,ChatNotifyHost}.vue`.
+* Views: `src/views/Admin/AdminChatView.vue`, `AdminChatCalendarView.vue`, `AdminChatTodosView.vue`, `AdminChatBoardView.vue`.
+* Shell: `src/router/index.js` (4 routes), `src/layouts/AdminLayout.vue` (menu + `<ChatNotifyHost />`),
+  `public/push-sw.js`, `vue.config.js` (dev proxy + workbox `importScripts`), root `package.json` (`html-to-image`).
+
+### Notes / gotchas
+
+* The global apikey guard blocks `<img>`/`<video>` sources, so `allowQueryKey` was extended to
+  `/api/chat/files/*`; `fileUrl()` appends `?apikey=`. Board attachments returned by `getPost`
+  carry a bare URL — the client must append the key too.
+* Storage lives outside Postgres (`CHAT_FILES_DIR`, default `<cwd>/chat-files`) with a quota
+  (`CHAT_STORAGE_QUOTA_GB`, default 50); the api needs that volume mounted on the VPS, and the
+  directory is git-ignored. Chunk size/limits: `CHAT_CHUNK_MB`, `CHAT_MAX_{IMAGE,VIDEO,AUDIO,FILE}_MB`.
+* Upload chunks travel as `PUT` + `content-type: application/octet-stream` + `x-chunk-index`, so
+  `app.js` registers an octet-stream buffer parser and allows `PUT`/`x-chunk-index` in CORS. Removing
+  either turns every upload into 415 or a preflight failure.
+* Voice memos are recorded as `.webm`; the client sends `mime` on `POST /api/chat/uploads` so the
+  server classifies `audio/*` as `AUDIO` instead of `VIDEO` (extension mapping alone would pick VIDEO).
+* Board posts in the `NOTICE` category (or `isPinned`) require `board.manage`; the client hides the
+  option but the server re-checks.
+* iOS delivers Web Push only after “홈 화면에 추가”; the dashboard card states this explicitly.
+
+---
+
 ## 4. Open questions
 
 1. ~~**₩30,000 point-redemption threshold**: before or after discount?~~ → **resolved in P5**: after discount, before point deduction.
@@ -3437,6 +3535,12 @@ done     p14m-access-owner    민감정보 열람 요청은 사장만 생성(서
 done     p14m-quality-flow    품질관리·사후검토 5단계 플로우 + 서식 선택 가이드 + KPI 문구 정리
 done     p14m-event-bar      행사·의료지원: 칵테일바 현장 안전 6필드(drink_profile/peak_guests/last_order_time/station_note/briefing_note/review_note)
 done     p15-attendance      DONE: staff_attendance(+corrections,+settings) + attendance.self/view/manage + GPS 150m BLOCK + 대시보드 출퇴근 카드 + /admin/attendance
+done     p22-chat-schema     DONE: sql/chat.sql(8 tables) + sql/collab.sql(6 tables) 등록 → AUTO_SCHEMA 기동 시 자동 생성
+done     p22-chat-core       DONE: chat.js/chatFiles.js(6MB 청크 업로드·Range 서빙·쿼터) + routes/api/chat.js + chat.use/create/notice/manage
+done     p22-push            DONE: chatPush.js(VAPID web-push) + public/push-sw.js + 대시보드 알림 허용 카드(거부 후 재요청 안내)
+done     p22-collab          DONE: collab.js + routes/api/collab.js — 팀 캘린더·할 일·게시판 + /api/collab/summary 대시보드 카드
+done     p22-chat-screens    DONE: AdminChatView/Calendar/Todos/Board + components/chat/* (음성메시지·캡처·예약·서랍·톡보드)
+done     p22-scheduler       DONE: chatScheduler.js 30초 tick — 예약 메시지 전송·일정 알림·업로드 세션 정리
 ```
 
 ---

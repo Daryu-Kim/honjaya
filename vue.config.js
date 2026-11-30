@@ -18,6 +18,8 @@ module.exports = defineConfig({
       "/api/points": { target: API_TARGET, changeOrigin: true },
       "/api/crm": { target: API_TARGET, changeOrigin: true },
       "/api/marketing": { target: API_TARGET, changeOrigin: true },
+      "/api/chat": { target: API_TARGET, changeOrigin: true },
+      "/api/collab": { target: API_TARGET, changeOrigin: true },
       "/rest/v1": { target: API_TARGET, changeOrigin: true },
     },
   },
@@ -33,6 +35,8 @@ module.exports = defineConfig({
       // old bundle, then let registerServiceWorker.js reload the page once.
       skipWaiting: true,
       clientsClaim: true,
+      // 사내 메신저 푸시 수신(알림 표시·클릭 이동)을 같은 SW 에 붙입니다.
+      importScripts: ["push-sw.js"],
       exclude: [/\.map$/, /img\/icons\//, /favicon\.ico$/, /^manifest.*\.js?$/],
     },
   },

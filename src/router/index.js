@@ -13,6 +13,10 @@ import AdminRecipeView from "@/views/Admin/AdminRecipeView.vue";
 import TabletAdminView from "@/views/Tablet/TabletAdminView.vue";
 import AdminDashboardView from "@/views/Admin/AdminDashboardView.vue";
 import AdminAttendanceView from "@/views/Admin/AdminAttendanceView.vue";
+import AdminChatBoardView from "@/views/Admin/AdminChatBoardView.vue";
+import AdminChatCalendarView from "@/views/Admin/AdminChatCalendarView.vue";
+import AdminChatTodosView from "@/views/Admin/AdminChatTodosView.vue";
+import AdminChatView from "@/views/Admin/AdminChatView.vue";
 import AdminContractsView from "@/views/Admin/AdminContractsView.vue";
 import AdminAlertsView from "@/views/Admin/AdminAlertsView.vue";
 import AdminSalesView from "@/views/Admin/AdminSalesView.vue";
@@ -160,6 +164,31 @@ const routes = [
         path: "dashboard",
         name: "admin-dashboard",
         component: AdminDashboardView,
+      },
+      {
+        // P22 사내 메신저 — 전 직원(chat.use). 방 생성은 사장, 공지는 매니저 이상.
+        path: "chat",
+        name: "admin-chat",
+        component: AdminChatView,
+        meta: { permission: "chat.use" },
+      },
+      {
+        path: "chat/calendar",
+        name: "admin-chat-calendar",
+        component: AdminChatCalendarView,
+        meta: { permission: "chat.use" },
+      },
+      {
+        path: "chat/todos",
+        name: "admin-chat-todos",
+        component: AdminChatTodosView,
+        meta: { permission: "chat.use" },
+      },
+      {
+        path: "chat/board",
+        name: "admin-chat-board",
+        component: AdminChatBoardView,
+        meta: { permission: "chat.use" },
       },
       {
         // P15 근태 — 출퇴근 기록은 전 직원(attendance.self)이 열 수 있고,

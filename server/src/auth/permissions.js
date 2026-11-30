@@ -138,6 +138,16 @@ export const PERMISSIONS = {
   ALERT_SEND: "alert.send",
   ALERT_VIEW: "alert.view",
   ALERT_MANAGE: "alert.manage",
+  // P22 사내 메신저. use=전 직원, create=방 만들기(사장), notice=공지, manage=방 관리.
+  CHAT_USE: "chat.use",
+  CHAT_CREATE: "chat.create",
+  CHAT_NOTICE: "chat.notice",
+  CHAT_MANAGE: "chat.manage",
+  // P22 사내 협업(팀 캘린더·할 일·게시판).
+  BOARD_WRITE: "board.write",
+  BOARD_MANAGE: "board.manage",
+  CALENDAR_MANAGE: "calendar.manage",
+  TODO_MANAGE: "todo.manage",
 };
 
 const STAFF_PERMISSIONS = [
@@ -162,6 +172,9 @@ const STAFF_PERMISSIONS = [
   // (수신자 선택 화면에서 번호는 마스킹되어 보입니다)
   PERMISSIONS.ALERT_SEND,
   PERMISSIONS.ALERT_VIEW,
+  // P22 — 사내 메신저와 게시판 글쓰기는 전 직원 기본입니다.
+  PERMISSIONS.CHAT_USE,
+  PERMISSIONS.BOARD_WRITE,
   // 응급안전관리센터(ARC) 기본 권한은 roleDefaultArcPermissions 가 따로 정합니다.
   // (P14S: 직원도 센터 입장·비서·교육·자기 상비약·사용대장은 기본으로 봅니다)
 ];
@@ -197,6 +210,10 @@ const MANAGER_PERMISSIONS = [
   PERMISSIONS.CONTRACT_MANAGE,
   // P17 — 알림 수신자 명단·설정 관리.
   PERMISSIONS.ALERT_MANAGE,
+  // P22 — 공지 등록, 팀 일정·할 일 관리.
+  PERMISSIONS.CHAT_NOTICE,
+  PERMISSIONS.CALENDAR_MANAGE,
+  PERMISSIONS.TODO_MANAGE,
 ];
 
 const OWNER_PERMISSIONS = [
@@ -212,6 +229,10 @@ const OWNER_PERMISSIONS = [
   PERMISSIONS.DISCORD_BACKUP,
   PERMISSIONS.DISCORD_SETTINGS,
   PERMISSIONS.SHOP_MANAGE,
+  // P22 — 대화방 개설(사장 기본), 게시판 공지·고정·삭제, 방 멤버 관리.
+  PERMISSIONS.CHAT_CREATE,
+  PERMISSIONS.CHAT_MANAGE,
+  PERMISSIONS.BOARD_MANAGE,
 ];
 
 const ROLE_PERMISSIONS = {
@@ -274,6 +295,14 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.ALERT_SEND]: "업무 알림 문자 발송",
   [PERMISSIONS.ALERT_VIEW]: "알림 발송 이력 조회",
   [PERMISSIONS.ALERT_MANAGE]: "알림 수신자·설정 관리",
+  [PERMISSIONS.CHAT_USE]: "사내 메신저 사용",
+  [PERMISSIONS.CHAT_CREATE]: "대화방 개설",
+  [PERMISSIONS.CHAT_NOTICE]: "대화방 공지 등록",
+  [PERMISSIONS.CHAT_MANAGE]: "대화방 멤버·설정 관리",
+  [PERMISSIONS.BOARD_WRITE]: "게시판 글쓰기·댓글",
+  [PERMISSIONS.BOARD_MANAGE]: "게시판 공지·고정·삭제",
+  [PERMISSIONS.CALENDAR_MANAGE]: "팀 일정 등록·수정",
+  [PERMISSIONS.TODO_MANAGE]: "할 일 배정·삭제",
 };
 
 export const PERMISSION_GROUPS = [
@@ -370,6 +399,20 @@ export const PERMISSION_GROUPS = [
       PERMISSIONS.ALERT_SEND,
       PERMISSIONS.ALERT_VIEW,
       PERMISSIONS.ALERT_MANAGE,
+    ],
+  },
+  {
+    key: "chat",
+    label: "사내 메신저·협업",
+    permissions: [
+      PERMISSIONS.CHAT_USE,
+      PERMISSIONS.CHAT_CREATE,
+      PERMISSIONS.CHAT_NOTICE,
+      PERMISSIONS.CHAT_MANAGE,
+      PERMISSIONS.BOARD_WRITE,
+      PERMISSIONS.BOARD_MANAGE,
+      PERMISSIONS.CALENDAR_MANAGE,
+      PERMISSIONS.TODO_MANAGE,
     ],
   },
   {
@@ -799,6 +842,50 @@ async function migrateArcActionPermissions(log) {
   if (rows.length > 0) {
     log.info(
       `[auth] 응급안전 동작 권한을 ${rows.length}건에 함께 켰습니다: ${rows
+        .map((row) => row.login_id)
+        .join(", ")}`
+    );
+  }
+
+  return { migrated: rows.length, skipped: false };
+}
+
+// P22 — 사내 메신저 권한이 생기기 전에 저장된 계정은 permissions 배열이 명시적으로
+// 들어 있어서 역할 기본값(chat.use)을 못 받습니다. 한 번만 켜 줍니다.
+export async function migrateChatPermissions(log = console) {
+  const MARKER = "chat_permissions_v1";
+
+  if (await schemaMarkerExists(MARKER)) {
+    return { migrated: 0, skipped: true };
+  }
+
+  const { rows } = await pool.query(
+    `select id, login_id, permissions
+       from public.employees
+      where permissions is not null
+        and coalesce(array_length(permissions, 1), 0) > 0
+        and not (permissions && $1::text[])`,
+    [[PERMISSIONS.CHAT_USE, PERMISSIONS.BOARD_WRITE]]
+  );
+
+  for (const row of rows) {
+    const next = normalizePermissions([
+      ...row.permissions,
+      PERMISSIONS.CHAT_USE,
+      PERMISSIONS.BOARD_WRITE,
+    ]);
+
+    await pool.query("update public.employees set permissions = $1 where id = $2", [
+      next,
+      row.id,
+    ]);
+  }
+
+  await writeSchemaMarker(MARKER);
+
+  if (rows.length > 0) {
+    log.info(
+      `[auth] 사내 메신저 권한을 ${rows.length}건에 켰습니다: ${rows
         .map((row) => row.login_id)
         .join(", ")}`
     );

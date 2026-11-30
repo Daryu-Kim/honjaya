@@ -245,6 +245,10 @@ export function schemaFiles(log = null) {
     join(serverRoot, "sql", "contracts.sql"),
     // alerts.sql(P17 직원 업무 알림 문자). employees/arc_people 을 참조하므로 맨 뒤에 둡니다.
     join(serverRoot, "sql", "alerts.sql"),
+    // chat.sql(P22 사내 메신저). employees 를 참조하므로 staff.sql 뒤에 둡니다.
+    join(serverRoot, "sql", "chat.sql"),
+    // collab.sql(P22 팀 캘린더·할 일·게시판). chat_rooms/employees 를 참조하므로 chat.sql 뒤입니다.
+    join(serverRoot, "sql", "collab.sql"),
   ];
 }
 

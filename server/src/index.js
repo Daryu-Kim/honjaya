@@ -1,6 +1,7 @@
 import { buildApp } from "./app.js";
 import { purgeExpiredSessions } from "./auth/sessions.js";
-import { migrateLegacyArcPermissions } from "./auth/permissions.js";
+import { migrateChatPermissions, migrateLegacyArcPermissions } from "./auth/permissions.js";
+import { startChatScheduler, stopChatScheduler } from "./chatScheduler.js";
 import { config } from "./config.js";
 import { closePool, pool } from "./db.js";
 import { messagingReadiness } from "./messaging.js";
@@ -100,9 +101,15 @@ migrateLegacyArcPermissions(console).catch((error) => {
   console.warn(`[auth] 응급안전 권한 이전 실패: ${error.message}`);
 });
 
+// P22 — 예전에 저장된 계정에도 사내 메신저 권한을 한 번만 켭니다.
+migrateChatPermissions(console).catch((error) => {
+  console.warn(`[auth] 사내 메신저 권한 이전 실패: ${error.message}`);
+});
+
 const app = await buildApp();
 
 await startEventBroadcast(app.log);
+startChatScheduler(app.log);
 
 // 마케팅 문자 발송 상태를 기동 로그에 남깁니다(키 값은 남기지 않습니다).
 const messaging = messagingReadiness();
@@ -151,6 +158,7 @@ async function shutdown(signal) {
   app.log.info(`[server] ${signal} 수신, 종료합니다`);
 
   await stopEventBroadcast();
+  stopChatScheduler();
   await app.close();
   await closePool();
   process.exit(0);

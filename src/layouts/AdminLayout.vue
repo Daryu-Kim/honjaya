@@ -114,6 +114,8 @@
         <router-view />
       </main>
     </div>
+
+    <ChatNotifyHost />
   </div>
 </template>
 
@@ -123,6 +125,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import { staffAuthState, hasPermission, staffLogout } from "@/lib/staffAuth.js";
 import { canAccessArc } from "@/lib/arc.js";
+import ChatNotifyHost from "@/components/chat/ChatNotifyHost.vue";
 
 const router = useRouter();
 const route = useRoute();
@@ -164,6 +167,34 @@ const menuList = [
     label: "대시보드",
     description: "오늘 운영 현황",
     matchStartsWith: "/admin/dashboard",
+  },
+  {
+    to: "/admin/chat",
+    label: "사내 메신저",
+    description: "대화·공지·톡보드",
+    matchStartsWith: "/admin/chat",
+    permission: "chat.use",
+  },
+  {
+    to: "/admin/chat/calendar",
+    label: "팀 캘린더",
+    description: "회사 일정·리마인더",
+    matchStartsWith: "/admin/chat/calendar",
+    permission: "chat.use",
+  },
+  {
+    to: "/admin/chat/todos",
+    label: "할 일",
+    description: "업무 분담·완료 체크",
+    matchStartsWith: "/admin/chat/todos",
+    permission: "chat.use",
+  },
+  {
+    to: "/admin/chat/board",
+    label: "게시판",
+    description: "공지·자료 공유",
+    matchStartsWith: "/admin/chat/board",
+    permission: "chat.use",
   },
   {
     to: "/admin/attendance",

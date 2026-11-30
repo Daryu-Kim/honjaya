@@ -15,6 +15,9 @@ const API_KEY = String(
   process.env.VUE_APP_SUPABASE_PUBLISHABLE_KEY || ""
 ).trim();
 
+// <img src> 처럼 헤더를 붙일 수 없는 요청의 쿼리 키로 씁니다(공개 값).
+export const PUBLIC_API_KEY = API_KEY;
+
 export class ApiError extends Error {
   constructor(message, { status = 0, code = "", details = null } = {}) {
     super(message);
@@ -207,4 +210,67 @@ export async function apiText(path, options = {}) {
   }
 
   return text;
+}
+
+// 조각 업로드처럼 본문을 JSON 으로 바꾸지 않고 그대로 보낼 때 씁니다.
+// (사내 메신저 파일 업로드: application/octet-stream)
+export async function apiSendBinary(path, chunk, options = {}) {
+  const { method = "PUT", headers, signal } = options;
+  const requestHeaders = {
+    accept: "application/json",
+    "content-type": "application/octet-stream",
+    ...(headers || {}),
+  };
+
+  if (API_KEY) {
+    requestHeaders.apikey = API_KEY;
+  }
+
+  let response;
+
+  try {
+    response = await fetch(buildUrl(path), {
+      method,
+      headers: requestHeaders,
+      body: chunk,
+      credentials: "include",
+      signal,
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      throw error;
+    }
+
+    throw new ApiError(
+      "서버에 연결하지 못했어요. 네트워크 상태를 확인해 주세요.",
+      {
+        code: "NETWORK_ERROR",
+      }
+    );
+  }
+
+  if (response.status === 204) {
+    return null;
+  }
+
+  const text = await response.text();
+  let data = null;
+
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+
+  if (!response.ok) {
+    throw new ApiError(data?.message || "파일을 올리지 못했어요.", {
+      status: response.status,
+      code: data?.code || "",
+      details: data?.details ?? null,
+    });
+  }
+
+  return data;
 }

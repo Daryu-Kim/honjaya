@@ -27,6 +27,10 @@ server/.pgdata/
 server/arc-files/*
 !server/arc-files/.gitkeep
 
+# P22 · 사내 메신저 첨부 파일 로컬 보관소 (실서버 볼륨에만 보관)
+chat-files/
+server/chat-files/
+
 # Log files
 npm-debug.log*
 yarn-debug.log*

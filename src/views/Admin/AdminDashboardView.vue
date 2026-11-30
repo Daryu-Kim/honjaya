@@ -111,6 +111,69 @@
       </article>
     </section>
 
+    <section class="collab-grid">
+      <article class="panel-card collab-card">
+        <header class="collab-head">
+          <div>
+            <p class="eyebrow">TEAM CALENDAR</p>
+            <h2>오늘 일정</h2>
+          </div>
+          <router-link to="/admin/chat/calendar" class="collab-link"
+            >전체</router-link
+          >
+        </header>
+        <ul v-if="todayEvents.length" class="collab-list">
+          <li v-for="event in todayEvents" :key="event.id">
+            <span class="collab-time">{{ eventTimeLabel(event) }}</span>
+            <span class="collab-text">{{ event.title }}</span>
+          </li>
+        </ul>
+        <p v-else class="collab-empty">오늘 일정이 없어요.</p>
+      </article>
+
+      <article class="panel-card collab-card">
+        <header class="collab-head">
+          <div>
+            <p class="eyebrow">TO DO</p>
+            <h2>내 할 일</h2>
+          </div>
+          <router-link to="/admin/chat/todos" class="collab-link"
+            >전체</router-link
+          >
+        </header>
+        <ul v-if="myTodos.length" class="collab-list">
+          <li v-for="todo in myTodos" :key="todo.id">
+            <span class="collab-text">{{ todo.title }}</span>
+            <span class="collab-time" :class="{ overdue: isOverdueTodo(todo) }">
+              {{ todoDueLabel(todo) }}
+            </span>
+          </li>
+        </ul>
+        <p v-else class="collab-empty">진행 중인 할 일이 없어요.</p>
+      </article>
+
+      <article class="panel-card collab-card">
+        <header class="collab-head">
+          <div>
+            <p class="eyebrow">NOTICE</p>
+            <h2>최신 공지</h2>
+          </div>
+          <router-link to="/admin/chat/board" class="collab-link"
+            >전체</router-link
+          >
+        </header>
+        <ul v-if="latestNotices.length" class="collab-list">
+          <li v-for="post in latestNotices" :key="post.id">
+            <span class="collab-text">{{ post.title }}</span>
+            <span class="collab-time">{{ post.authorName }}</span>
+          </li>
+        </ul>
+        <p v-else class="collab-empty">등록된 공지가 없어요.</p>
+      </article>
+    </section>
+
+    <ChatNotifyCard v-if="canUseChat" class="dashboard-notify" />
+
     <section class="ratio-grid">
       <article
         v-for="chart in tagRatioCharts"
@@ -262,6 +325,9 @@ import {
 } from "@/lib/businessDay";
 import { normalizeOrderSheetTags } from "@/lib/orderSheetTags";
 import { hasPermission } from "@/lib/staffAuth.js";
+import ChatNotifyCard from "@/components/chat/ChatNotifyCard.vue";
+import { fetchCollabSummary } from "@/lib/collab.js";
+import { formatTime } from "@/lib/chat.js";
 import {
   clockInWithLocation,
   clockOutWithLocation,
@@ -419,6 +485,63 @@ async function submitClock(kind) {
 
 function goAttendance() {
   router.push("/admin/attendance");
+}
+
+// --- P22 협업 카드 -------------------------------------------------------
+const canUseChat = computed(() => hasPermission("chat.use"));
+const collabSummary = ref({ events: [], todos: [], overdue: [], notices: [] });
+
+const todayEvents = computed(() => collabSummary.value.events || []);
+const myTodos = computed(() => (collabSummary.value.todos || []).slice(0, 5));
+const latestNotices = computed(() => collabSummary.value.notices || []);
+const overdueTodoIds = computed(
+  () => new Set((collabSummary.value.overdue || []).map((todo) => todo.id))
+);
+
+function todayKey() {
+  const now = getBusinessDate();
+
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+    2,
+    "0"
+  )}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+function eventTimeLabel(event) {
+  if (event.allDay) return "종일";
+
+  return formatTime(event.startsAt) || "-";
+}
+
+function todoDueDateKey(todo) {
+  return todo?.dueDate ? String(todo.dueDate).slice(0, 10) : "";
+}
+
+function isOverdueTodo(todo) {
+  if (overdueTodoIds.value.has(todo.id)) return true;
+
+  const due = todoDueDateKey(todo);
+
+  return Boolean(due) && due < todayKey();
+}
+
+function todoDueLabel(todo) {
+  const due = todoDueDateKey(todo);
+
+  if (!due) return "기한 없음";
+  if (due === todayKey()) return "오늘";
+
+  return due.slice(5).replace("-", ".");
+}
+
+async function loadCollabSummary() {
+  if (!canUseChat.value) return;
+
+  try {
+    collabSummary.value = await fetchCollabSummary();
+  } catch (error) {
+    console.error("협업 요약 조회 실패:", error);
+  }
 }
 
 const currentDateText = computed(() => {
@@ -660,6 +783,7 @@ onMounted(() => {
   subscribeOrders();
   subscribeOrderSheets();
   loadAttendance();
+  loadCollabSummary();
   clockTicker = window.setInterval(() => {
     nowTick.value = Date.now();
   }, 30000);
@@ -1041,6 +1165,95 @@ onUnmounted(() => {
   padding: 18px;
 }
 
+// --- P22 협업 카드 -------------------------------------------------------
+.collab-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.collab-card {
+  .collab-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+
+    .eyebrow {
+      margin: 0 0 4px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: rgba(255, 255, 255, 0.45);
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+    }
+  }
+
+  .collab-link {
+    font-size: 11.5px;
+    color: rgba(255, 255, 255, 0.62);
+    text-decoration: none;
+
+    &:hover {
+      color: #fff;
+    }
+  }
+
+  .collab-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.88);
+    }
+  }
+
+  .collab-time {
+    flex: none;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.55);
+
+    &.overdue {
+      color: #fca5a5;
+      font-weight: 700;
+    }
+  }
+
+  .collab-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .collab-empty {
+    margin: 0;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.5);
+  }
+}
+
+.dashboard-notify {
+  display: block;
+  margin-bottom: 20px;
+}
+
 .panel-head {
   margin-bottom: 14px;
 
@@ -1170,6 +1383,10 @@ onUnmounted(() => {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .collab-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .ratio-grid {
     grid-template-columns: 1fr;
   }
@@ -1180,6 +1397,10 @@ onUnmounted(() => {
 }
 
 @media (max-width: 720px) {
+  .collab-grid {
+    grid-template-columns: 1fr;
+  }
+
   .clock-main {
     flex-direction: column;
     align-items: stretch;
