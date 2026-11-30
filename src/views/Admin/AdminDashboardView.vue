@@ -74,6 +74,7 @@
           <li v-for="row in attendanceColleagues" :key="row.employeeId">
             <span>{{ row.employeeName || "이름 없음" }}</span>
             <span class="colleague-time">
+              <em v-if="isCarriedOver(row)" class="colleague-day">전일</em>
               {{ formatClockTime(row.clockInAt) }}
               <template v-if="row.clockOutAt">
                 → {{ formatClockTime(row.clockOutAt) }}</template
@@ -334,6 +335,8 @@ import {
   fetchMyAttendance,
   formatClockTime,
   formatMinutes,
+  formatShortKoreanDate,
+  isCarriedOver,
   readDeviceLocation,
 } from "@/lib/attendance.js";
 
@@ -416,7 +419,13 @@ const clockMetaText = computed(() => {
       : "아직 출근 기록이 없어요.";
   }
 
-  const parts = [`출근 ${formatClockTime(record.clockInAt)}`];
+  const parts = [
+    isCarriedOver(record)
+      ? `${formatShortKoreanDate(record.workDate)} 출근 ${formatClockTime(
+          record.clockInAt
+        )}`
+      : `출근 ${formatClockTime(record.clockInAt)}`,
+  ];
 
   if (record.clockOutAt) {
     parts.push(`퇴근 ${formatClockTime(record.clockOutAt)}`);
@@ -1028,6 +1037,17 @@ onUnmounted(() => {
 
   .colleague-time {
     color: rgba(255, 255, 255, 0.7);
+  }
+
+  .colleague-day {
+    margin-right: 4px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(252, 211, 77, 0.18);
+    color: #fcd34d;
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 700;
   }
 }
 

@@ -26,9 +26,13 @@ function forbidden(message = "이 대화방을 볼 권한이 없어요.") {
 function mapRoom(row) {
   if (!row) return null;
 
+  // 1:1 대화(DM)는 방 이름이 비어 있으니 상대 이름을 제목으로 씁니다.
+  // 그룹방까지 상대 이름을 쓰면 방 제목 대신 사람 이름만 보입니다.
+  const peerName = row.kind === "DM" ? row.display_name : "";
+
   return {
     id: row.id,
-    name: row.display_name || row.name || "이름 없는 대화방",
+    name: peerName || row.name || "이름 없는 대화방",
     rawName: row.name,
     kind: row.kind,
     description: row.description || "",
@@ -1010,7 +1014,8 @@ export async function unreadSnapshot(employee) {
 
   const rooms = rows.map((row) => ({
     roomId: row.room_id,
-    name: row.dm_name || row.name || "대화방",
+    name:
+      (row.kind === "DM" ? row.dm_name : "") || row.name || "대화방",
     notifyMode: row.notify_mode,
     unreadCount: Number(row.unread_count || 0),
     lastMessageId: row.last_id || null,

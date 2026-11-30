@@ -145,8 +145,8 @@
         <div class="panel-head">
           <h2>오늘 출퇴근 현황</h2>
           <p>
-            재직 직원 전원의 오늘 기록입니다. 위치 확인이 안 되는 직원은 아래
-            대리 기록을 사용하세요.
+            재직 직원 전원의 오늘 기록입니다. 자정을 넘겨 근무 중인 기록도 함께
+            표시돼요. 위치 확인이 안 되는 직원은 아래 대리 기록을 사용하세요.
           </p>
         </div>
 
@@ -174,6 +174,7 @@
                 >
               </td>
               <td>
+                <em v-if="isCarriedOver(row)" class="day-badge">전일</em>
                 {{ row.clockInAt ? formatClockTime(row.clockInAt) : "미출근" }}
               </td>
               <td>
@@ -598,6 +599,8 @@ import {
   formatClockTime,
   formatKoreanDate,
   formatMinutes,
+  formatShortKoreanDate,
+  isCarriedOver,
   readDeviceLocation,
   saveAttendanceRecord,
   saveAttendanceSettings,
@@ -705,8 +708,16 @@ const myTodayLabel = computed(() => {
   const record = myState.value?.today;
 
   if (!record) return "출근 전";
-  if (!record.clockOutAt)
-    return `근무 중 · ${formatClockTime(record.clockInAt)} 출근`;
+
+  const carriedPrefix = isCarriedOver(record)
+    ? `${formatShortKoreanDate(record.workDate)} `
+    : "";
+
+  if (!record.clockOutAt) {
+    return `근무 중 · ${carriedPrefix}${formatClockTime(
+      record.clockInAt
+    )} 출근`;
+  }
 
   return `퇴근 완료 · ${formatMinutes(record.workMinutes || 0)}`;
 });
@@ -1229,6 +1240,18 @@ onMounted(async () => {
 
 .muted {
   color: rgba(255, 255, 255, 0.55);
+}
+
+.day-badge {
+  margin-right: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(252, 211, 77, 0.18);
+  color: #fcd34d;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .toolbar {

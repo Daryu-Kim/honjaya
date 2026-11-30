@@ -401,8 +401,13 @@ export default {
 .deleted {
   margin: 0;
   font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.62);
   font-style: italic;
+}
+
+/* 카카오톡 노란 말풍선(내 메시지)에서는 밝은 회색이 안 보여서 어두운 색을 씁니다. */
+.bubble.mine .deleted {
+  color: rgba(32, 26, 16, 0.72);
 }
 
 .attachments {

@@ -256,10 +256,12 @@ export async function attendanceSummaryFor(employeeId, client = pool) {
   };
 }
 
+// 진행 중(퇴근 미기록) 기록. 자정을 넘긴 근무도 같은 행을 이어서 쓰므로 날짜로 자르지 않습니다.
 async function findOpenRecord(employeeId) {
   const { rows } = await pool.query(
     `select * from public.staff_attendance
       where employee_id = $1 and clock_out_at is null
+      order by work_date desc, clock_in_at desc
       limit 1`,
     [employeeId]
   );
@@ -277,6 +279,79 @@ async function findTodayRecord(employeeId) {
   );
 
   return mapRecord(rows[0]);
+}
+
+// 화면이 "지금 내 상태"로 보여 줄 기록.
+// 자정을 넘겨 근무 중이면 오늘 날짜 행이 없으므로, 진행 중인 기록을 먼저 돌려줍니다.
+// (오늘 행만 보면 00시 이후에 퇴근 버튼이 사라져 기록이 영영 열린 채로 남습니다.)
+async function findCurrentRecord(employeeId) {
+  const open = await findOpenRecord(employeeId);
+
+  if (open) {
+    return open;
+  }
+
+  return findTodayRecord(employeeId);
+}
+
+// 한국 시간 기준 오늘 날짜(YYYY-MM-DD).
+function seoulToday() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const map = {};
+
+  for (const part of parts) {
+    map[part.type] = part.value;
+  }
+
+  return `${map.year}-${map.month}-${map.day}`;
+}
+
+function shiftDays(dateText, days) {
+  const [year, month, day] = String(dateText || "")
+    .slice(0, 10)
+    .split("-")
+    .map(Number);
+
+  if (!year || !month || !day) {
+    return "";
+  }
+
+  const at = new Date(Date.UTC(year, month - 1, day));
+
+  at.setUTCDate(at.getUTCDate() + days);
+
+  return at.toISOString().slice(0, 10);
+}
+
+function shortKoreanDate(value) {
+  const text = toDateString(value) || "";
+  const [, , month, day] = text.match(/^(\d{4})-(\d{2})-(\d{2})$/) || [];
+
+  if (!month) {
+    return text;
+  }
+
+  return `${Number(month)}월 ${Number(day)}일`;
+}
+
+const seoulClockFormat = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+function shortKoreanTime(value) {
+  if (!value) {
+    return "";
+  }
+
+  return seoulClockFormat.format(new Date(value));
 }
 
 function normalizeAutoBreak(minutes, settings) {
@@ -308,11 +383,24 @@ export async function clockIn(input = {}, employee = null, ip = "") {
   const settings = await loadSettings();
   const geo = assertGeofence(input, settings, "출근");
 
-  if (await findOpenRecord(employee.id)) {
+  const open = await findOpenRecord(employee.id);
+
+  if (open) {
+    // 하루 이상 지난 미퇴근 기록은 그대로 두면 출근이 영영 막히므로, 정정으로 정리하도록 안내합니다.
+    const stale = Boolean(
+      open.workDate && open.workDate < shiftDays(seoulToday(), -1)
+    );
+
     throw new HttpError(
       409,
       "HJ409",
-      "이미 출근 처리되어 있어요. 퇴근 후 다시 출근할 수 있어요."
+      stale
+        ? `${shortKoreanDate(open.workDate)} ${shortKoreanTime(
+            open.clockInAt
+          )} 출근 기록이 아직 퇴근 처리되지 않았어요. 근태 관리 → 정정 요청에서 먼저 정리해 주세요.`
+        : `이미 출근 처리되어 있어요(${shortKoreanDate(
+            open.workDate
+          )} ${shortKoreanTime(open.clockInAt)} 출근). 퇴근 후 다시 출근할 수 있어요.`
     );
   }
 
@@ -433,7 +521,7 @@ export async function attendanceForEmployee(employee, { includeColleagues = fals
   assertEmployee(employee);
 
   const [today, summary, settings] = await Promise.all([
-    findTodayRecord(employee.id),
+    findCurrentRecord(employee.id),
     attendanceSummaryFor(employee.id),
     loadSettings(),
   ]);
@@ -451,17 +539,23 @@ export async function attendanceForEmployee(employee, { includeColleagues = fals
 
   if (includeColleagues) {
     const { rows } = await pool.query(
-      `select a.employee_id, a.employee_name, a.clock_in_at, a.clock_out_at,
+      `with today as (
+         select (now() at time zone 'Asia/Seoul')::date as day
+       )
+       select a.employee_id, a.employee_name, a.work_date, a.clock_in_at, a.clock_out_at,
               a.work_minutes, e.name as account_name
          from public.staff_attendance a
          left join public.employees e on e.id = a.employee_id
-        where a.work_date = (now() at time zone 'Asia/Seoul')::date
+         cross join today t
+        where a.work_date >= t.day - 1
+          and (a.work_date = t.day or a.clock_out_at is null)
         order by a.clock_in_at asc`
     );
 
     colleagues = rows.map((row) => ({
       employeeId: row.employee_id,
       employeeName: row.account_name || row.employee_name || "",
+      workDate: toDateString(row.work_date),
       clockInAt: row.clock_in_at,
       clockOutAt: row.clock_out_at,
       workMinutes: row.work_minutes === null ? null : Number(row.work_minutes),
@@ -483,19 +577,25 @@ export async function attendanceForEmployee(employee, { includeColleagues = fals
   };
 }
 
-/** 근태 화면 첫 탭: 오늘 전 직원 현황(재직자 전부 + 오늘 기록). */
+/** 근태 화면 첫 탭: 오늘 전 직원 현황(재직자 전부 + 오늘 기록, 자정을 넘긴 근무 포함). */
 export async function listToday() {
   const { rows } = await pool.query(
     `with today as (
        select (now() at time zone 'Asia/Seoul')::date as day
      )
      select e.id as employee_id, e.name, e.title, e.role, e.login_id,
-            a.id as record_id, a.clock_in_at, a.clock_out_at,
+            a.id as record_id, a.work_date, a.clock_in_at, a.clock_out_at,
             a.break_minutes, a.work_minutes, a.status, a.source, a.note
        from public.employees e
        cross join today t
-       left join public.staff_attendance a
-              on a.employee_id = e.id and a.work_date = t.day
+       left join lateral (
+         select * from public.staff_attendance s
+          where s.employee_id = e.id
+            and s.work_date >= t.day - 1
+            and (s.work_date = t.day or s.clock_out_at is null)
+          order by (s.clock_out_at is null) desc, s.work_date desc
+          limit 1
+       ) a on true
       where e.is_active = true
       order by e.role, e.name`
   );
@@ -506,6 +606,7 @@ export async function listToday() {
     title: row.title || "",
     role: row.role,
     recordId: row.record_id,
+    workDate: toDateString(row.work_date),
     clockInAt: row.clock_in_at,
     clockOutAt: row.clock_out_at,
     breakMinutes: row.break_minutes === null ? null : Number(row.break_minutes),

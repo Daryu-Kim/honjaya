@@ -176,3 +176,40 @@ export function formatKoreanDate(value) {
     "0"
   )}월 ${String(at.getDate()).padStart(2, "0")}일 (${weekday})`;
 }
+
+// 서버와 같은 기준(한국 시간)으로 오늘 날짜 키를 만듭니다.
+// 자정을 넘긴 근무는 work_date 가 전일이라, 기기 시간대에 기대면 하루가 밀릴 수 있습니다.
+const seoulDateKeyFormat = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export function todayKeyInSeoul() {
+  const map = {};
+
+  for (const part of seoulDateKeyFormat.formatToParts(new Date())) {
+    map[part.type] = part.value;
+  }
+
+  return `${map.year}-${map.month}-${map.day}`;
+}
+
+// "2026-11-29" → "11월 29일"
+export function formatShortKoreanDate(value) {
+  const text = String(value ?? "").trim();
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return "";
+
+  const [, month, day] = text.split("-");
+
+  return `${Number(month)}월 ${Number(day)}일`;
+}
+
+// 자정을 넘긴 기록(work_date ≠ 오늘)인지 확인합니다.
+export function isCarriedOver(record) {
+  if (!record?.workDate) return false;
+
+  return record.workDate !== todayKeyInSeoul();
+}
