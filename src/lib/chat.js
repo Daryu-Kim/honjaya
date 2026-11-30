@@ -69,8 +69,11 @@ export function sendMessage(roomId, payload) {
   );
 }
 
-export function fetchUnread() {
-  return apiGet("/api/chat/unread");
+export async function fetchUnread() {
+  // 서버는 { unread: { total, rooms } } 형태로 감싸서 돌려줍니다.
+  const data = await apiGet("/api/chat/unread");
+
+  return data?.unread ?? { total: 0, rooms: [] };
 }
 
 export function markRoomRead(roomId) {

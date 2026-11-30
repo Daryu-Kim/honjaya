@@ -16,10 +16,11 @@ export function pushToast({
   body = "",
   roomId = "",
   tone = "chat",
+  avatar = "",
 } = {}) {
   const id = ++seq;
 
-  toastState.items.unshift({ id, title, body, roomId, tone });
+  toastState.items.unshift({ id, title, body, roomId, tone, avatar });
 
   if (toastState.items.length > MAX_ITEMS) {
     toastState.items.length = MAX_ITEMS;

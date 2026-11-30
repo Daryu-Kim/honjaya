@@ -991,6 +991,7 @@ export async function unreadSnapshot(employee) {
             lm.body as last_body,
             lm.kind as last_kind,
             lm.sender_name as last_sender,
+            lm.sender_id as last_sender_id,
             lm.created_at as last_created_at,
             lm.mentions as last_mentions,
             lm.is_notice as last_is_notice
@@ -1022,6 +1023,7 @@ export async function unreadSnapshot(employee) {
     lastBody: row.last_body || "",
     lastKind: row.last_kind || "TEXT",
     lastSender: row.last_sender || "",
+    lastSenderId: row.last_sender_id || "",
     lastCreatedAt: row.last_created_at,
     lastMentions: Array.isArray(row.last_mentions) ? row.last_mentions : [],
     lastIsNotice: Boolean(row.last_is_notice),
