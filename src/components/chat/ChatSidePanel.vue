@@ -420,8 +420,8 @@ export default {
   min-height: 0;
   width: 280px;
   flex: none;
-  border-left: 1px solid #e5e7eb;
-  background: #fff;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .side-head {
@@ -435,20 +435,20 @@ export default {
   margin: 0 0 2px;
   font-size: 10px;
   letter-spacing: 0.14em;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .side-head h3 {
   margin: 0;
   font-size: 15px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .close-button {
   border: 0;
   background: none;
   font-size: 13px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
   cursor: pointer;
 }
 
@@ -461,14 +461,14 @@ export default {
 
 .side-section {
   padding-bottom: 10px;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .section-title {
   margin: 12px 0 6px;
   font-size: 11.5px;
   font-weight: 700;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .notify-options {
@@ -478,19 +478,19 @@ export default {
 }
 
 .notify-option {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 8px;
   padding: 6px 8px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
   text-align: left;
   font-size: 12px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
   cursor: pointer;
 }
 
 .notify-option.active {
-  border-color: #f59e0b;
-  background: #fef9c3;
+  border-color: #fbbf24;
+  background: rgba(246, 198, 106, 0.2);
   font-weight: 700;
 }
 
@@ -500,14 +500,14 @@ export default {
   gap: 6px;
   margin-top: 10px;
   font-size: 12px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .side-tabs {
   display: flex;
   gap: 4px;
   margin: 10px 0;
-  background: #f3f4f6;
+  background: rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 3px;
 }
@@ -519,14 +519,14 @@ export default {
   padding: 6px;
   background: none;
   font-size: 12px;
-  color: #4b5563;
+  color: rgba(255, 255, 255, 0.72);
   cursor: pointer;
 }
 
 .side-tab.active {
-  background: #fff;
+  background: rgba(255, 255, 255, 0.18);
   font-weight: 700;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .kind-tabs {
@@ -537,18 +537,18 @@ export default {
 }
 
 .kind-tab {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 999px;
   padding: 3px 9px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
   font-size: 11px;
-  color: #4b5563;
+  color: rgba(255, 255, 255, 0.72);
   cursor: pointer;
 }
 
 .kind-tab.active {
-  border-color: #111827;
-  background: #111827;
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.14);
   color: #fee500;
 }
 
@@ -580,9 +580,9 @@ export default {
   align-items: center;
   border-radius: 8px;
   padding: 6px;
-  background: #f9fafb;
+  background: rgba(255, 255, 255, 0.06);
   text-decoration: none;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .media-icon {
@@ -605,26 +605,26 @@ export default {
 
 .media-meta small {
   font-size: 10.5px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .side-empty {
   margin: 8px 0;
   font-size: 11.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .side-error {
   margin: 8px 0;
   border-radius: 8px;
   padding: 6px 8px;
-  background: #fef2f2;
-  color: #b91c1c;
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
   font-size: 11.5px;
 }
 
 .board-block {
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   padding-bottom: 8px;
 }
 
@@ -640,15 +640,15 @@ export default {
 .board-list li {
   border-radius: 8px;
   padding: 7px 8px;
-  background: #f9fafb;
+  background: rgba(255, 255, 255, 0.06);
   font-size: 11.5px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .board-list strong {
   display: block;
   font-size: 11.5px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .board-list p {
@@ -661,14 +661,14 @@ export default {
 
 .board-list small {
   font-size: 10px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .board-link {
   display: inline-block;
   margin-top: 6px;
   font-size: 11.5px;
-  color: #1d4ed8;
+  color: #93c5fd;
   text-decoration: none;
 }
 
@@ -684,7 +684,8 @@ export default {
     inset: 0 0 0 auto;
     width: min(88vw, 320px);
     z-index: 40;
-    box-shadow: -8px 0 24px rgba(15, 23, 42, 0.18);
+    background: #101a2c;
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.45);
   }
 }
 </style>

@@ -572,6 +572,7 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 24px;
 }
 
 .page-header {
@@ -586,13 +587,13 @@ export default {
   margin: 0 0 2px;
   font-size: 10px;
   letter-spacing: 0.14em;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .page-header h1 {
   margin: 0 0 4px;
   font-size: 22px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .description {
@@ -600,7 +601,7 @@ export default {
   max-width: 640px;
   font-size: 12.5px;
   line-height: 1.6;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .header-actions {
@@ -611,27 +612,27 @@ export default {
 
 .link-button,
 .ghost-button {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 6px 12px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
   font-size: 12px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
   text-decoration: none;
   cursor: pointer;
 }
 
 .ghost-button.danger {
-  border-color: #fecaca;
-  color: #b91c1c;
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fca5a5;
 }
 
 .primary-button {
   border: 0;
   border-radius: 10px;
   padding: 7px 14px;
-  background: #111827;
-  color: #fff;
+  background: linear-gradient(135deg, #f5d58a 0%, #c8953d 60%, #a9762b 100%);
+  color: #1b1115;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -646,8 +647,8 @@ export default {
   margin: 0;
   border-radius: 10px;
   padding: 8px 12px;
-  background: #fef2f2;
-  color: #b91c1c;
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
   font-size: 12px;
 }
 
@@ -662,7 +663,7 @@ export default {
 .filter-group {
   display: flex;
   gap: 4px;
-  background: #f3f4f6;
+  background: rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 3px;
 }
@@ -673,14 +674,14 @@ export default {
   padding: 6px 12px;
   background: none;
   font-size: 11.5px;
-  color: #4b5563;
+  color: rgba(255, 255, 255, 0.72);
   cursor: pointer;
 }
 
 .filter-button.active {
-  background: #fff;
+  background: rgba(255, 255, 255, 0.18);
   font-weight: 700;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .search-group {
@@ -689,35 +690,41 @@ export default {
 }
 
 .search-group input {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
   font-size: 12.5px;
   min-width: 180px;
+}
+
+.search-group input::placeholder {
+  color: rgba(255, 255, 255, 0.4);
 }
 
 .loading-text {
   margin: 20px 0;
   text-align: center;
   font-size: 12.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .empty-panel {
-  border: 1px dashed #e5e7eb;
+  border: 1px dashed rgba(255, 255, 255, 0.12);
   border-radius: 14px;
   padding: 28px;
   text-align: center;
   font-size: 12.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .post-list {
   display: flex;
   flex-direction: column;
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 14px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
   overflow: hidden;
 }
 
@@ -726,7 +733,7 @@ export default {
   align-items: center;
   gap: 10px;
   border: 0;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   padding: 11px 12px;
   background: none;
   text-align: left;
@@ -738,7 +745,7 @@ export default {
 }
 
 .post-item:hover {
-  background: #f9fafb;
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .post-category {
@@ -747,18 +754,18 @@ export default {
   padding: 2px 7px;
   font-size: 10px;
   font-weight: 700;
-  background: #f3f4f6;
-  color: #4b5563;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .post-category.notice {
-  background: #fef9c3;
-  color: #92400e;
+  background: rgba(246, 198, 106, 0.2);
+  color: #fcd34d;
 }
 
 .post-category.data {
-  background: #e0f2fe;
-  color: #0369a1;
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
 }
 
 .post-main {
@@ -771,7 +778,7 @@ export default {
 
 .post-main strong {
   font-size: 13px;
-  color: #111827;
+  color: #f8fafc;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -779,13 +786,13 @@ export default {
 
 .post-main small {
   font-size: 10.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .post-views {
   flex: none;
   font-size: 10.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .pin-mark {
@@ -799,15 +806,17 @@ export default {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(2, 6, 23, 0.66);
 }
 
 .modal-card {
   width: min(480px, 100%);
   max-height: 88vh;
   overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 16px;
-  background: #fff;
+  background: #101a2c;
+  color: #f8fafc;
   padding: 16px;
 }
 
@@ -826,26 +835,26 @@ export default {
 .modal-head h3 {
   margin: 0;
   font-size: 16px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .detail-category {
   margin: 0 0 2px;
   font-size: 10.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .detail-meta {
   margin: 4px 0 0;
   font-size: 10.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .close-button {
   border: 0;
   background: none;
   font-size: 13px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
   cursor: pointer;
 }
 
@@ -853,7 +862,7 @@ export default {
   margin: 10px 0;
   font-size: 13px;
   line-height: 1.65;
-  color: #111827;
+  color: #f8fafc;
   white-space: pre-wrap;
 }
 
@@ -867,14 +876,14 @@ export default {
 .attachment-list a {
   border-radius: 8px;
   padding: 6px 8px;
-  background: #f9fafb;
+  background: rgba(255, 255, 255, 0.06);
   font-size: 12px;
-  color: #1d4ed8;
+  color: #93c5fd;
   text-decoration: none;
 }
 
 .attachment-list small {
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .detail-actions {
@@ -885,14 +894,14 @@ export default {
 
 .comment-section {
   margin-top: 16px;
-  border-top: 1px solid #f3f4f6;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
   padding-top: 12px;
 }
 
 .comment-section h4 {
   margin: 0 0 8px;
   font-size: 12.5px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .comment-list {
@@ -907,7 +916,7 @@ export default {
 .comment-list li {
   border-radius: 10px;
   padding: 8px 10px;
-  background: #f9fafb;
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .comment-head {
@@ -915,11 +924,11 @@ export default {
   align-items: center;
   gap: 6px;
   font-size: 11.5px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .comment-head small {
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .comment-delete {
@@ -927,7 +936,7 @@ export default {
   border: 0;
   background: none;
   font-size: 10.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
   cursor: pointer;
   text-decoration: underline;
 }
@@ -935,12 +944,12 @@ export default {
 .comment-list p {
   margin: 4px 0 0;
   font-size: 12.5px;
-  color: #111827;
+  color: #f8fafc;
   white-space: pre-wrap;
 }
 
 .muted {
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
   font-size: 12px;
 }
 
@@ -951,11 +960,17 @@ export default {
 }
 
 .comment-form textarea {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
   font-size: 12.5px;
   font-family: inherit;
+}
+
+.comment-form textarea::placeholder {
+  color: rgba(255, 255, 255, 0.4);
 }
 
 .comment-form button {
@@ -968,17 +983,29 @@ export default {
   gap: 4px;
   margin-bottom: 10px;
   font-size: 11.5px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .field input,
 .field select,
 .field textarea {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 9px;
   padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
   font-size: 12.5px;
   font-family: inherit;
+}
+
+.field input::placeholder,
+.field textarea::placeholder {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.field select option {
+  background: #101a2c;
+  color: #f8fafc;
 }
 
 .field-row {
@@ -994,7 +1021,7 @@ export default {
   gap: 6px;
   padding-bottom: 10px;
   font-size: 12px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .pending-list {
@@ -1005,21 +1032,21 @@ export default {
   flex-direction: column;
   gap: 4px;
   font-size: 11.5px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .pending-list button {
   margin-left: 6px;
   border: 0;
   background: none;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
   cursor: pointer;
 }
 
 .modal-error {
   margin: 6px 0 0;
   font-size: 11.5px;
-  color: #dc2626;
+  color: #f87171;
 }
 
 .modal-actions {
@@ -1030,6 +1057,10 @@ export default {
 }
 
 @media (max-width: 860px) {
+  .admin-chat-board-view {
+    padding: 16px 14px calc(20px + env(safe-area-inset-bottom));
+  }
+
   .filter-bar {
     flex-direction: column;
     align-items: stretch;

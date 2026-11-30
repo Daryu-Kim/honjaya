@@ -120,8 +120,8 @@ export default {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid #e5e7eb;
-  background: #fff;
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .room-panel-head {
@@ -136,13 +136,13 @@ export default {
   margin: 0 0 2px;
   font-size: 10px;
   letter-spacing: 0.14em;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .room-panel-head h2 {
   margin: 0;
   font-size: 17px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .new-room-button {
@@ -163,17 +163,22 @@ export default {
 
 .room-search input {
   width: 100%;
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 8px 10px;
   font-size: 13px;
-  background: #f9fafb;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+}
+
+.room-search input::placeholder {
+  color: rgba(255, 255, 255, 0.4);
 }
 
 .unread-summary {
   margin: 0 16px 8px;
   font-size: 11.5px;
-  color: #b45309;
+  color: #fcd34d;
 }
 
 .room-scroll {
@@ -187,7 +192,7 @@ export default {
   margin: 24px 12px;
   font-size: 12.5px;
   line-height: 1.6;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
   text-align: center;
 }
 
@@ -204,11 +209,11 @@ export default {
 }
 
 .room-item:hover {
-  background: #f3f4f6;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .room-item.active {
-  background: #fef9c3;
+  background: rgba(246, 198, 106, 0.2);
 }
 
 .room-avatar {
@@ -216,7 +221,7 @@ export default {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: #111827;
+  background: rgba(255, 255, 255, 0.14);
   color: #fee500;
   display: grid;
   place-items: center;
@@ -242,7 +247,7 @@ export default {
 
 .room-top strong {
   font-size: 13px;
-  color: #111827;
+  color: #f8fafc;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -255,12 +260,12 @@ export default {
 .room-time {
   flex: none;
   font-size: 10.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .room-preview {
   font-size: 11.5px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -281,7 +286,7 @@ export default {
 .muted-mark {
   flex: none;
   font-size: 10px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 @media (max-width: 860px) {

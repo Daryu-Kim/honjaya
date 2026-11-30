@@ -248,10 +248,10 @@ export default {
 
 <style scoped>
 .notify-card {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 16px;
   padding: 16px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .notify-head {
@@ -265,13 +265,13 @@ export default {
   margin: 0 0 2px;
   font-size: 10px;
   letter-spacing: 0.14em;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .notify-head h2 {
   margin: 0;
   font-size: 15px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .state-chip {
@@ -280,25 +280,25 @@ export default {
   padding: 3px 9px;
   font-size: 10.5px;
   font-weight: 700;
-  background: #f3f4f6;
-  color: #4b5563;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .state-chip.is-granted {
-  background: #dcfce7;
-  color: #166534;
+  background: rgba(52, 211, 153, 0.16);
+  color: #6ee7b7;
 }
 
 .state-chip.is-denied {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: rgba(248, 113, 113, 0.18);
+  color: #fca5a5;
 }
 
 .notify-desc {
   margin: 10px 0 8px;
   font-size: 12.5px;
   line-height: 1.55;
-  color: #4b5563;
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .notify-rules {
@@ -306,7 +306,7 @@ export default {
   padding-left: 16px;
   font-size: 11.5px;
   line-height: 1.6;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .notify-actions {
@@ -325,8 +325,8 @@ export default {
 
 .primary {
   border: 0;
-  background: #111827;
-  color: #fff;
+  background: linear-gradient(135deg, #f5d58a 0%, #c8953d 60%, #a9762b 100%);
+  color: #1b1115;
   font-weight: 700;
 }
 
@@ -336,9 +336,9 @@ export default {
 }
 
 .ghost {
-  border: 1px solid #d1d5db;
-  background: #fff;
-  color: #374151;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .primary:disabled,
@@ -350,25 +350,25 @@ export default {
 .notify-message {
   margin: 10px 0 0;
   font-size: 11.5px;
-  color: #15803d;
+  color: #6ee7b7;
 }
 
 .notify-message.error {
-  color: #b91c1c;
+  color: #fca5a5;
 }
 
 .guide {
   margin-top: 12px;
   border-radius: 12px;
   padding: 12px;
-  background: #f9fafb;
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .guide-title {
   margin: 0 0 6px;
   font-size: 12px;
   font-weight: 700;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .guide-list {
@@ -376,12 +376,12 @@ export default {
   padding-left: 16px;
   font-size: 11.5px;
   line-height: 1.6;
-  color: #4b5563;
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .guide-note {
   margin: 0 0 10px;
   font-size: 11px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 </style>

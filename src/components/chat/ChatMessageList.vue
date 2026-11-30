@@ -263,18 +263,18 @@ export default {
   min-height: 0;
   overflow-y: auto;
   padding: 12px 14px 18px;
-  background: #f3f4f6;
+  background: rgba(0, 0, 0, 0.22);
 }
 
 .load-more {
   display: block;
   margin: 0 auto 10px;
-  border: 1px solid #d1d5db;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 999px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
   padding: 5px 12px;
   font-size: 11.5px;
-  color: #4b5563;
+  color: rgba(255, 255, 255, 0.72);
   cursor: pointer;
 }
 
@@ -283,7 +283,7 @@ export default {
   align-items: center;
   gap: 8px;
   margin: 14px 0;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
   font-size: 11px;
 }
 
@@ -292,7 +292,7 @@ export default {
   content: "";
   flex: 1;
   height: 1px;
-  background: #e5e7eb;
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .message-row {
@@ -324,25 +324,50 @@ export default {
 .sender {
   margin: 0;
   font-size: 11.5px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .notice-mark {
   font-size: 10.5px;
-  color: #b45309;
+  color: #fcd34d;
   font-weight: 700;
 }
 
 .bubble {
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.1);
   padding: 8px 11px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   overflow-wrap: anywhere;
 }
 
 .bubble.mine {
+  border-color: transparent;
   background: #fee500;
+  color: #201a10;
+}
+
+/* 내 말풍선은 카카오 옐로우 배경이라 글자를 어둡게 유지합니다. */
+.bubble.mine .text {
+  color: #201a10;
+}
+
+.bubble.mine .text :deep(a) {
+  color: #1d4ed8;
+}
+
+.bubble.mine .text :deep(.mention) {
+  color: #7c2d12;
+}
+
+.bubble.mine .attachment-file {
+  background: rgba(32, 26, 16, 0.1);
+  color: #201a10;
+}
+
+.bubble.mine .file-meta small {
+  color: rgba(32, 26, 16, 0.66);
 }
 
 .bubble.notice {
@@ -350,8 +375,8 @@ export default {
 }
 
 .bubble.system {
-  background: #e5e7eb;
-  color: #4b5563;
+  background: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.72);
   font-size: 12px;
 }
 
@@ -359,24 +384,24 @@ export default {
   margin: 0;
   font-size: 13.5px;
   line-height: 1.5;
-  color: #111827;
+  color: #f8fafc;
   white-space: pre-wrap;
 }
 
 .text :deep(a) {
-  color: #1d4ed8;
+  color: #93c5fd;
   text-decoration: underline;
 }
 
 .text :deep(.mention) {
-  color: #b45309;
+  color: #fcd34d;
   font-weight: 700;
 }
 
 .deleted {
   margin: 0;
   font-size: 12.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
   font-style: italic;
 }
 
@@ -413,8 +438,8 @@ export default {
   gap: 8px;
   padding: 7px 9px;
   border-radius: 10px;
-  background: rgba(17, 24, 39, 0.06);
-  color: #111827;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
   text-decoration: none;
 }
 
@@ -437,7 +462,7 @@ export default {
 
 .file-meta small {
   font-size: 10.5px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .message-foot {
@@ -445,7 +470,7 @@ export default {
   align-items: center;
   gap: 6px;
   font-size: 10.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .message-actions {
@@ -464,7 +489,7 @@ export default {
   background: none;
   padding: 0;
   font-size: 10.5px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
   cursor: pointer;
   text-decoration: underline;
 }
@@ -473,7 +498,7 @@ export default {
   margin: 40px 0;
   text-align: center;
   font-size: 12.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 @media (max-width: 860px) {

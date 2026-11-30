@@ -501,8 +501,8 @@ export default {
 
 <style scoped>
 .composer {
-  border-top: 1px solid #e5e7eb;
-  background: #fff;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
   padding: 8px 12px 10px;
 }
 
@@ -517,10 +517,10 @@ export default {
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 5px 8px;
-  background: #f9fafb;
+  background: rgba(255, 255, 255, 0.06);
   max-width: 240px;
 }
 
@@ -547,7 +547,7 @@ export default {
   width: 90px;
   height: 3px;
   border-radius: 999px;
-  background: #e5e7eb;
+  background: rgba(255, 255, 255, 0.16);
   overflow: hidden;
 }
 
@@ -561,7 +561,7 @@ export default {
   border: 0;
   background: none;
   font-size: 11px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
   cursor: pointer;
 }
 
@@ -573,14 +573,14 @@ export default {
   margin-bottom: 8px;
   padding: 6px 10px;
   border-radius: 10px;
-  background: #fef2f2;
+  background: rgba(248, 113, 113, 0.16);
   font-size: 12px;
-  color: #b91c1c;
+  color: #fca5a5;
 }
 
 .schedule-bar {
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: rgba(96, 165, 250, 0.14);
+  color: #93c5fd;
 }
 
 .recording-dot {
@@ -617,16 +617,16 @@ export default {
   max-height: 160px;
   overflow-y: auto;
   margin-bottom: 8px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 8px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .mention-title {
   margin: 0 0 6px;
   font-size: 11px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .mention-item {
@@ -642,23 +642,23 @@ export default {
 }
 
 .mention-item:hover {
-  background: #f3f4f6;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .mention-empty {
   margin: 0;
   font-size: 11.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .composer-input {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 14px;
   padding: 6px 8px;
-  background: #f9fafb;
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .composer-input textarea {
@@ -672,7 +672,12 @@ export default {
   line-height: 1.45;
   padding: 6px 4px;
   outline: none;
+  color: #f8fafc;
   font-family: inherit;
+}
+
+.composer-input textarea::placeholder {
+  color: rgba(255, 255, 255, 0.4);
 }
 
 .composer-buttons {
@@ -692,11 +697,11 @@ export default {
 }
 
 .icon-button:hover {
-  background: #e5e7eb;
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .icon-button.active {
-  background: #fef3c7;
+  background: rgba(251, 191, 36, 0.16);
 }
 
 .icon-button:disabled {
@@ -716,8 +721,8 @@ export default {
 }
 
 .send-button:disabled {
-  background: #e5e7eb;
-  color: #9ca3af;
+  background: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.45);
   cursor: not-allowed;
 }
 
@@ -728,7 +733,7 @@ export default {
 .composer-error {
   margin: 6px 2px 0;
   font-size: 11.5px;
-  color: #dc2626;
+  color: #f87171;
 }
 
 @media (max-width: 860px) {

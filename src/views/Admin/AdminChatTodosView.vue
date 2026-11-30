@@ -418,6 +418,7 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 24px;
 }
 
 .page-header {
@@ -432,13 +433,13 @@ export default {
   margin: 0 0 2px;
   font-size: 10px;
   letter-spacing: 0.14em;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .page-header h1 {
   margin: 0 0 4px;
   font-size: 22px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .description {
@@ -446,7 +447,7 @@ export default {
   max-width: 640px;
   font-size: 12.5px;
   line-height: 1.6;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .header-actions {
@@ -456,12 +457,12 @@ export default {
 }
 
 .link-button {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 6px 12px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
   font-size: 12px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
   text-decoration: none;
   cursor: pointer;
 }
@@ -470,15 +471,15 @@ export default {
   margin: 0;
   border-radius: 10px;
   padding: 8px 12px;
-  background: #fef2f2;
-  color: #b91c1c;
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
   font-size: 12px;
 }
 
 .panel {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 16px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
   padding: 14px;
 }
 
@@ -492,20 +493,21 @@ export default {
 .panel-head h2 {
   margin: 0;
   font-size: 14px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .panel-head small {
   font-size: 11px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
   font-weight: 400;
 }
 
 .mini-button {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 8px;
   padding: 4px 10px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.85);
   font-size: 11.5px;
   cursor: pointer;
 }
@@ -520,17 +522,29 @@ export default {
   gap: 4px;
   margin-bottom: 10px;
   font-size: 11.5px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .field input,
 .field select,
 .field textarea {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 9px;
   padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
   font-size: 12.5px;
   font-family: inherit;
+}
+
+.field input::placeholder,
+.field textarea::placeholder {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.field select option {
+  background: #101a2c;
+  color: #f8fafc;
 }
 
 .field-row {
@@ -548,8 +562,8 @@ export default {
   border: 0;
   border-radius: 10px;
   padding: 7px 16px;
-  background: #111827;
-  color: #fff;
+  background: linear-gradient(135deg, #f5d58a 0%, #c8953d 60%, #a9762b 100%);
+  color: #1b1115;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -563,7 +577,7 @@ export default {
 .modal-error {
   margin: 0 0 8px;
   font-size: 11.5px;
-  color: #dc2626;
+  color: #f87171;
 }
 
 .filter-bar {
@@ -576,7 +590,7 @@ export default {
 .filter-group {
   display: flex;
   gap: 4px;
-  background: #f3f4f6;
+  background: rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 3px;
 }
@@ -587,21 +601,21 @@ export default {
   padding: 6px 12px;
   background: none;
   font-size: 11.5px;
-  color: #4b5563;
+  color: rgba(255, 255, 255, 0.72);
   cursor: pointer;
 }
 
 .filter-button.active {
-  background: #fff;
+  background: rgba(255, 255, 255, 0.18);
   font-weight: 700;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .loading-text {
   margin: 20px 0;
   text-align: center;
   font-size: 12.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .todo-list {
@@ -617,14 +631,14 @@ export default {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  border: 1px solid #f3f4f6;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
   padding: 10px;
 }
 
 .todo-item.overdue {
-  border-color: #fecaca;
-  background: #fff7f7;
+  border-color: rgba(248, 113, 113, 0.4);
+  background: rgba(248, 113, 113, 0.1);
 }
 
 .todo-item.done {
@@ -647,7 +661,7 @@ export default {
 .todo-title {
   margin: 0 0 3px;
   font-size: 13px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .priority {
@@ -657,18 +671,18 @@ export default {
   padding: 1px 6px;
   font-size: 10px;
   font-weight: 700;
-  background: #f3f4f6;
-  color: #4b5563;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .priority.high {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: rgba(248, 113, 113, 0.18);
+  color: #fca5a5;
 }
 
 .priority.low {
-  background: #e0f2fe;
-  color: #0369a1;
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
 }
 
 .todo-meta {
@@ -677,11 +691,11 @@ export default {
   gap: 8px;
   margin: 0;
   font-size: 11px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .todo-meta .danger {
-  color: #dc2626;
+  color: #f87171;
   font-weight: 700;
 }
 
@@ -689,21 +703,25 @@ export default {
   border: 0;
   background: none;
   font-size: 11px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
   cursor: pointer;
   text-decoration: underline;
 }
 
 .empty-panel {
-  border: 1px dashed #e5e7eb;
+  border: 1px dashed rgba(255, 255, 255, 0.12);
   border-radius: 14px;
   padding: 28px;
   text-align: center;
   font-size: 12.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 @media (max-width: 860px) {
+  .admin-chat-todos-view {
+    padding: 16px 14px calc(20px + env(safe-area-inset-bottom));
+  }
+
   .field-row {
     grid-template-columns: 1fr;
   }

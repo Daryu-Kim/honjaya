@@ -744,6 +744,7 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 24px;
 }
 
 .page-header {
@@ -758,13 +759,13 @@ export default {
   margin: 0 0 2px;
   font-size: 10px;
   letter-spacing: 0.14em;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .page-header h1 {
   margin: 0 0 4px;
   font-size: 22px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .description {
@@ -772,7 +773,7 @@ export default {
   max-width: 640px;
   font-size: 12.5px;
   line-height: 1.6;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .header-actions {
@@ -782,12 +783,12 @@ export default {
 }
 
 .link-button {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 6px 11px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
   font-size: 12px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
   text-decoration: none;
   cursor: pointer;
 }
@@ -796,20 +797,20 @@ export default {
   margin: 0;
   border-radius: 10px;
   padding: 8px 12px;
-  background: #fef2f2;
-  color: #b91c1c;
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
   font-size: 12px;
 }
 
 .messenger {
   display: flex;
   min-height: 0;
-  height: calc(100vh - 220px);
+  height: calc(100vh - 240px);
   min-height: 460px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 16px;
   overflow: hidden;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .messenger > :first-child {
@@ -822,7 +823,7 @@ export default {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: #f3f4f6;
+  background: rgba(0, 0, 0, 0.22);
 }
 
 .chat-head {
@@ -830,8 +831,8 @@ export default {
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  background: #fff;
-  border-bottom: 1px solid #e5e7eb;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .back-button {
@@ -840,7 +841,7 @@ export default {
   background: none;
   font-size: 16px;
   cursor: pointer;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .chat-title {
@@ -851,7 +852,7 @@ export default {
 
 .chat-title strong {
   font-size: 14px;
-  color: #111827;
+  color: #f8fafc;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -859,7 +860,7 @@ export default {
 
 .chat-title span {
   font-size: 10.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -872,18 +873,18 @@ export default {
 }
 
 .mini-button {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 8px;
   padding: 5px 9px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
   font-size: 11.5px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
   cursor: pointer;
 }
 
 .mini-button.active {
-  border-color: #f59e0b;
-  background: #fef9c3;
+  border-color: #fbbf24;
+  background: rgba(246, 198, 106, 0.2);
 }
 
 .notice-bar {
@@ -892,10 +893,10 @@ export default {
   gap: 6px;
   margin: 0;
   padding: 7px 12px;
-  background: #fffbeb;
-  border-bottom: 1px solid #fde68a;
+  background: rgba(251, 191, 36, 0.12);
+  border-bottom: 1px solid rgba(251, 191, 36, 0.4);
   font-size: 11.5px;
-  color: #92400e;
+  color: #fcd34d;
 }
 
 .notice-bar span {
@@ -909,10 +910,10 @@ export default {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: #fff;
-  border-top: 1px solid #e5e7eb;
+  background: rgba(255, 255, 255, 0.04);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
   font-size: 12px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .select-bar span {
@@ -920,12 +921,12 @@ export default {
 }
 
 .ghost-button {
-  border: 1px solid #d1d5db;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 9px;
   padding: 6px 12px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
   font-size: 12px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
   cursor: pointer;
 }
 
@@ -933,8 +934,8 @@ export default {
   border: 0;
   border-radius: 9px;
   padding: 7px 14px;
-  background: #111827;
-  color: #fff;
+  background: linear-gradient(135deg, #f5d58a 0%, #c8953d 60%, #a9762b 100%);
+  color: #1b1115;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -958,14 +959,14 @@ export default {
   margin: 0;
   font-size: 14px;
   font-weight: 700;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .empty-desc {
   margin: 0;
   font-size: 12px;
   line-height: 1.6;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .modal-backdrop {
@@ -975,29 +976,31 @@ export default {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(2, 6, 23, 0.66);
 }
 
 .modal-card {
   width: min(420px, 100%);
   max-height: 88vh;
   overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 16px;
-  background: #fff;
+  background: #101a2c;
+  color: #f8fafc;
   padding: 16px;
 }
 
 .modal-card h3 {
   margin: 0 0 10px;
   font-size: 16px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .kind-switch {
   display: flex;
   gap: 4px;
   margin-bottom: 12px;
-  background: #f3f4f6;
+  background: rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 3px;
 }
@@ -1009,14 +1012,14 @@ export default {
   padding: 7px;
   background: none;
   font-size: 12px;
-  color: #4b5563;
+  color: rgba(255, 255, 255, 0.72);
   cursor: pointer;
 }
 
 .kind-switch button.active {
-  background: #fff;
+  background: rgba(255, 255, 255, 0.16);
   font-weight: 700;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .field {
@@ -1025,20 +1028,26 @@ export default {
   gap: 4px;
   margin-bottom: 12px;
   font-size: 11.5px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .field input {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 9px;
   padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
   font-size: 13px;
+}
+
+.field input::placeholder {
+  color: rgba(255, 255, 255, 0.4);
 }
 
 .modal-label {
   margin: 0 0 6px;
   font-size: 11.5px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .member-list {
@@ -1047,7 +1056,7 @@ export default {
   gap: 2px;
   max-height: 220px;
   overflow-y: auto;
-  border: 1px solid #f3f4f6;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 6px;
 }
@@ -1059,24 +1068,24 @@ export default {
   border-radius: 8px;
   padding: 6px 8px;
   font-size: 12.5px;
-  color: #111827;
+  color: #f8fafc;
   cursor: pointer;
 }
 
 .member-item:hover {
-  background: #f9fafb;
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .member-item small {
   margin-left: auto;
   font-size: 10.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .modal-error {
   margin: 8px 0 0;
   font-size: 11.5px;
-  color: #dc2626;
+  color: #f87171;
 }
 
 .modal-actions {
@@ -1087,8 +1096,13 @@ export default {
 }
 
 @media (max-width: 860px) {
+  .admin-chat-view {
+    padding: 16px 14px calc(20px + env(safe-area-inset-bottom));
+  }
+
   .messenger {
-    height: calc(100vh - 190px);
+    height: calc(100vh - 250px);
+    min-height: 380px;
   }
 
   .messenger > :first-child {

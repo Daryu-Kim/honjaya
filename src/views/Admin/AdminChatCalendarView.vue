@@ -721,6 +721,7 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 24px;
 }
 
 .page-header {
@@ -735,13 +736,13 @@ export default {
   margin: 0 0 2px;
   font-size: 10px;
   letter-spacing: 0.14em;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .page-header h1 {
   margin: 0 0 4px;
   font-size: 22px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .description {
@@ -749,7 +750,7 @@ export default {
   max-width: 640px;
   font-size: 12.5px;
   line-height: 1.6;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .header-actions {
@@ -760,27 +761,27 @@ export default {
 
 .link-button,
 .ghost-button {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 6px 12px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
   font-size: 12px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
   text-decoration: none;
   cursor: pointer;
 }
 
 .ghost-button.danger {
-  border-color: #fecaca;
-  color: #b91c1c;
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fca5a5;
 }
 
 .primary-button {
   border: 0;
   border-radius: 10px;
   padding: 7px 14px;
-  background: #111827;
-  color: #fff;
+  background: linear-gradient(135deg, #f5d58a 0%, #c8953d 60%, #a9762b 100%);
+  color: #1b1115;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -795,15 +796,15 @@ export default {
   margin: 0;
   border-radius: 10px;
   padding: 8px 12px;
-  background: #fef2f2;
-  color: #b91c1c;
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
   font-size: 12px;
 }
 
 .calendar-panel {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 16px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
   padding: 12px;
 }
 
@@ -817,25 +818,27 @@ export default {
 .calendar-head h2 {
   margin: 0;
   font-size: 16px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .month-button {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 8px;
   width: 28px;
   height: 28px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.85);
   font-size: 14px;
   cursor: pointer;
 }
 
 .today-button {
   margin-left: auto;
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 8px;
   padding: 5px 10px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.85);
   font-size: 11.5px;
   cursor: pointer;
 }
@@ -850,22 +853,22 @@ export default {
   padding: 4px 0;
   text-align: center;
   font-size: 11px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .weekday-row .sunday {
-  color: #dc2626;
+  color: #f87171;
 }
 
 .month-grid {
-  border-top: 1px solid #f3f4f6;
-  border-left: 1px solid #f3f4f6;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .day-cell {
   min-height: 86px;
-  border-right: 1px solid #f3f4f6;
-  border-bottom: 1px solid #f3f4f6;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   padding: 4px;
   display: flex;
   flex-direction: column;
@@ -873,12 +876,12 @@ export default {
 }
 
 .day-cell.muted {
-  background: #fafafa;
+  background: rgba(255, 255, 255, 0.04);
   opacity: 0.6;
 }
 
 .day-cell.today {
-  background: #fffbeb;
+  background: rgba(251, 191, 36, 0.12);
 }
 
 .day-number {
@@ -888,16 +891,16 @@ export default {
   padding: 1px 4px;
   border-radius: 6px;
   font-size: 11.5px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
   cursor: pointer;
 }
 
 .day-cell.sunday .day-number {
-  color: #dc2626;
+  color: #f87171;
 }
 
 .day-cell.today .day-number {
-  background: #111827;
+  background: rgba(255, 255, 255, 0.14);
   color: #fee500;
   font-weight: 700;
 }
@@ -910,9 +913,9 @@ export default {
   border-left: 3px solid #2563eb;
   border-radius: 6px;
   padding: 2px 4px;
-  background: #f3f4f6;
+  background: rgba(255, 255, 255, 0.08);
   font-size: 10px;
-  color: #111827;
+  color: #f8fafc;
   text-align: left;
   cursor: pointer;
   overflow: hidden;
@@ -920,7 +923,7 @@ export default {
 
 .chip-time {
   flex: none;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .chip-title {
@@ -930,16 +933,16 @@ export default {
 }
 
 .day-panel {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 14px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.04);
   padding: 12px 14px;
 }
 
 .day-panel h3 {
   margin: 0 0 8px;
   font-size: 13px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .day-panel ul {
@@ -959,9 +962,9 @@ export default {
   border: 0;
   border-radius: 8px;
   padding: 6px 8px;
-  background: #f9fafb;
+  background: rgba(255, 255, 255, 0.06);
   font-size: 12px;
-  color: #111827;
+  color: #f8fafc;
   cursor: pointer;
   text-align: left;
 }
@@ -969,7 +972,7 @@ export default {
 .day-panel small {
   margin-left: auto;
   font-size: 10.5px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .dot {
@@ -985,15 +988,17 @@ export default {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(2, 6, 23, 0.66);
 }
 
 .modal-card {
   width: min(480px, 100%);
   max-height: 88vh;
   overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 16px;
-  background: #fff;
+  background: #101a2c;
+  color: #f8fafc;
   padding: 16px;
 }
 
@@ -1008,14 +1013,14 @@ export default {
 .modal-head h3 {
   margin: 0;
   font-size: 16px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .close-button {
   border: 0;
   background: none;
   font-size: 13px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
   cursor: pointer;
 }
 
@@ -1028,13 +1033,13 @@ export default {
 
 .detail-list dt {
   font-size: 10.5px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .detail-list dd {
   margin: 2px 0 0;
   font-size: 12.5px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .pre-line {
@@ -1042,7 +1047,7 @@ export default {
 }
 
 .muted {
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .attendee-chip {
@@ -1050,19 +1055,19 @@ export default {
   margin: 0 4px 4px 0;
   border-radius: 999px;
   padding: 2px 8px;
-  background: #f3f4f6;
+  background: rgba(255, 255, 255, 0.08);
   font-size: 11px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .attendee-chip.going {
-  background: #dcfce7;
-  color: #166534;
+  background: rgba(52, 211, 153, 0.16);
+  color: #6ee7b7;
 }
 
 .attendee-chip.declined {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: rgba(248, 113, 113, 0.18);
+  color: #fca5a5;
 }
 
 .detail-actions {
@@ -1077,17 +1082,29 @@ export default {
   gap: 4px;
   margin-bottom: 10px;
   font-size: 11.5px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .field input,
 .field select,
 .field textarea {
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 9px;
   padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
   font-size: 12.5px;
   font-family: inherit;
+}
+
+.field input::placeholder,
+.field textarea::placeholder {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.field select option {
+  background: #101a2c;
+  color: #f8fafc;
 }
 
 .field-row {
@@ -1102,13 +1119,13 @@ export default {
   gap: 6px;
   margin-bottom: 10px;
   font-size: 12px;
-  color: #374151;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .modal-label {
   margin: 0 0 6px;
   font-size: 11.5px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .member-list {
@@ -1117,7 +1134,7 @@ export default {
   gap: 2px;
   max-height: 160px;
   overflow-y: auto;
-  border: 1px solid #f3f4f6;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 6px;
   margin-bottom: 8px;
@@ -1130,18 +1147,18 @@ export default {
   border-radius: 8px;
   padding: 5px 8px;
   font-size: 12px;
-  color: #111827;
+  color: #f8fafc;
   cursor: pointer;
 }
 
 .member-item:hover {
-  background: #f9fafb;
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .modal-error {
   margin: 6px 0 0;
   font-size: 11.5px;
-  color: #dc2626;
+  color: #f87171;
 }
 
 .modal-actions {
@@ -1152,6 +1169,10 @@ export default {
 }
 
 @media (max-width: 860px) {
+  .admin-chat-calendar-view {
+    padding: 16px 14px calc(20px + env(safe-area-inset-bottom));
+  }
+
   .day-cell {
     min-height: 64px;
   }

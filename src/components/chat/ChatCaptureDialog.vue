@@ -210,15 +210,17 @@ export default {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(2, 6, 23, 0.66);
 }
 
 .capture-dialog {
   width: min(560px, 100%);
   max-height: 92vh;
   overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 16px;
-  background: #fff;
+  background: #101a2c;
+  color: #f8fafc;
   padding: 16px;
 }
 
@@ -232,20 +234,20 @@ export default {
   margin: 0 0 2px;
   font-size: 10px;
   letter-spacing: 0.14em;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .capture-head h3 {
   margin: 0;
   font-size: 16px;
-  color: #111827;
+  color: #f8fafc;
 }
 
 .close-button {
   border: 0;
   background: none;
   font-size: 13px;
-  color: #9ca3af;
+  color: rgba(255, 255, 255, 0.5);
   cursor: pointer;
 }
 
@@ -253,18 +255,19 @@ export default {
   margin: 8px 0 12px;
   font-size: 11.5px;
   line-height: 1.5;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .capture-preview {
   max-height: 46vh;
   overflow-y: auto;
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   padding: 10px;
-  background: #f3f4f6;
+  background: rgba(0, 0, 0, 0.24);
 }
 
+/* 캡처 이미지로 저장되는 영역이라 밝은 배경을 유지합니다. */
 .capture-canvas {
   background: #fff;
   border-radius: 12px;
@@ -337,7 +340,7 @@ export default {
 .capture-error {
   margin: 8px 0 0;
   font-size: 11.5px;
-  color: #dc2626;
+  color: #f87171;
 }
 
 .capture-actions {
@@ -356,15 +359,15 @@ export default {
 }
 
 .ghost {
-  border: 1px solid #d1d5db;
-  background: #fff;
-  color: #374151;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .primary {
   border: 0;
-  background: #111827;
-  color: #fff;
+  background: linear-gradient(135deg, #f5d58a 0%, #c8953d 60%, #a9762b 100%);
+  color: #1b1115;
   font-weight: 700;
 }
 
