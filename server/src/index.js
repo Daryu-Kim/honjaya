@@ -1,6 +1,10 @@
 import { buildApp } from "./app.js";
 import { purgeExpiredSessions } from "./auth/sessions.js";
-import { migrateChatPermissions, migrateLegacyArcPermissions } from "./auth/permissions.js";
+import {
+  migrateChatPermissions,
+  migrateLegacyArcPermissions,
+  migrateQuestPermissions,
+} from "./auth/permissions.js";
 import { startChatScheduler, stopChatScheduler } from "./chatScheduler.js";
 import { config } from "./config.js";
 import { closePool, pool } from "./db.js";
@@ -104,6 +108,11 @@ migrateLegacyArcPermissions(console).catch((error) => {
 // P22 — 예전에 저장된 계정에도 사내 메신저 권한을 한 번만 켭니다.
 migrateChatPermissions(console).catch((error) => {
   console.warn(`[auth] 사내 메신저 권한 이전 실패: ${error.message}`);
+});
+
+// P23 — 예전에 저장된 계정에도 손님 퀘스트 권한을 한 번만 켭니다.
+migrateQuestPermissions(console).catch((error) => {
+  console.warn(`[auth] 손님 퀘스트 권한 이전 실패: ${error.message}`);
 });
 
 const app = await buildApp();

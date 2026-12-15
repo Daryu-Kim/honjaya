@@ -19,6 +19,7 @@ import { registerMarketingRoutes } from "./routes/api/marketing.js";
 import { registerPaymentRoutes } from "./routes/api/payments.js";
 import { registerPointRoutes } from "./routes/api/points.js";
 import { registerPrepaidRoutes } from "./routes/api/prepaid.js";
+import { registerQuestRoutes } from "./routes/api/quests.js";
 import { registerShopRoutes } from "./routes/api/shop.js";
 import { registerStaffAuthRoutes } from "./routes/api/staffAuth.js";
 import { registerEventRoutes } from "./routes/events.js";
@@ -221,6 +222,8 @@ export async function buildApp(options = {}) {
       "/api/shop/products",
       "/api/public/shop/products",
       "/api/arc/dashboard",
+      "/api/guest/quests",
+      "/api/quests",
       "/health",
     ],
   }));
@@ -245,6 +248,7 @@ export async function buildApp(options = {}) {
   registerAlertRoutes(app);
   registerChatRoutes(app);
   registerCollabRoutes(app);
+  registerQuestRoutes(app);
 
   return app;
 }

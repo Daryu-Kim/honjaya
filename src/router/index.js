@@ -16,6 +16,7 @@ import AdminAttendanceView from "@/views/Admin/AdminAttendanceView.vue";
 import AdminChatBoardView from "@/views/Admin/AdminChatBoardView.vue";
 import AdminChatCalendarView from "@/views/Admin/AdminChatCalendarView.vue";
 import AdminChatTodosView from "@/views/Admin/AdminChatTodosView.vue";
+import AdminQuestsView from "@/views/Admin/AdminQuestsView.vue";
 import AdminChatView from "@/views/Admin/AdminChatView.vue";
 import AdminContractsView from "@/views/Admin/AdminContractsView.vue";
 import AdminAlertsView from "@/views/Admin/AdminAlertsView.vue";
@@ -189,6 +190,14 @@ const routes = [
         name: "admin-chat-board",
         component: AdminChatBoardView,
         meta: { permission: "chat.use" },
+      },
+      {
+        // P23 손님 퀘스트 — 편집은 사장·매니저(quest.manage),
+        // 지급 확인은 태블릿에서 전 직원(quest.redeem)이 처리합니다.
+        path: "quests",
+        name: "admin-quests",
+        component: AdminQuestsView,
+        meta: { permission: "quest.view" },
       },
       {
         // P15 근태 — 출퇴근 기록은 전 직원(attendance.self)이 열 수 있고,

@@ -12,7 +12,13 @@ export const TABLES = {
   products: { pk: "id" },
 };
 
-export const EVENT_TABLES = Object.keys(TABLES);
+// SSE 로 변경 알림만 밀어주는 표. REST(/rest/v1) 화이트리스트(TABLES)에는 넣지 않습니다.
+export const EVENT_TABLES = [
+  ...Object.keys(TABLES),
+  "quests",
+  "quest_claims",
+  "quest_link_opens",
+];
 
 export function tableMeta(name) {
   const meta = TABLES[name];

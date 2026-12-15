@@ -197,6 +197,13 @@ const menuList = [
     permission: "chat.use",
   },
   {
+    to: "/admin/quests",
+    label: "퀘스트 관리",
+    description: "손님 퀘스트·보상 설정",
+    matchStartsWith: "/admin/quests",
+    permission: "quest.view",
+  },
+  {
     to: "/admin/attendance",
     label: "근태 관리",
     description: "출퇴근 기록·근무 시간",

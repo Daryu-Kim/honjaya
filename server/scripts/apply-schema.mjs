@@ -249,6 +249,8 @@ export function schemaFiles(log = null) {
     join(serverRoot, "sql", "chat.sql"),
     // collab.sql(P22 팀 캘린더·할 일·게시판). chat_rooms/employees 를 참조하므로 chat.sql 뒤입니다.
     join(serverRoot, "sql", "collab.sql"),
+    // quests.sql(P23 손님 퀘스트). quest_claims 가 guest_sessions 를 참조하므로 guest.sql 뒤입니다.
+    join(serverRoot, "sql", "quests.sql"),
   ];
 }
 

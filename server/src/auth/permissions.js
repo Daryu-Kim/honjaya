@@ -148,6 +148,10 @@ export const PERMISSIONS = {
   BOARD_MANAGE: "board.manage",
   CALENDAR_MANAGE: "calendar.manage",
   TODO_MANAGE: "todo.manage",
+  // P23 손님 퀘스트. view=관리 화면 조회, manage=생성·수정·삭제, redeem=지급 처리(태블릿).
+  QUEST_VIEW: "quest.view",
+  QUEST_MANAGE: "quest.manage",
+  QUEST_REDEEM: "quest.redeem",
 };
 
 const STAFF_PERMISSIONS = [
@@ -175,6 +179,8 @@ const STAFF_PERMISSIONS = [
   // P22 — 사내 메신저와 게시판 글쓰기는 전 직원 기본입니다.
   PERMISSIONS.CHAT_USE,
   PERMISSIONS.BOARD_WRITE,
+  // P23 — 태블릿에서 손님 퀘스트 확인 요청을 지급·거절하는 것은 전 직원 기본입니다.
+  PERMISSIONS.QUEST_REDEEM,
   // 응급안전관리센터(ARC) 기본 권한은 roleDefaultArcPermissions 가 따로 정합니다.
   // (P14S: 직원도 센터 입장·비서·교육·자기 상비약·사용대장은 기본으로 봅니다)
 ];
@@ -214,6 +220,9 @@ const MANAGER_PERMISSIONS = [
   PERMISSIONS.CHAT_NOTICE,
   PERMISSIONS.CALENDAR_MANAGE,
   PERMISSIONS.TODO_MANAGE,
+  // P23 — 손님 퀘스트 관리 화면 조회·편집.
+  PERMISSIONS.QUEST_VIEW,
+  PERMISSIONS.QUEST_MANAGE,
 ];
 
 const OWNER_PERMISSIONS = [
@@ -303,6 +312,9 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.BOARD_MANAGE]: "게시판 공지·고정·삭제",
   [PERMISSIONS.CALENDAR_MANAGE]: "팀 일정 등록·수정",
   [PERMISSIONS.TODO_MANAGE]: "할 일 배정·삭제",
+  [PERMISSIONS.QUEST_VIEW]: "퀘스트 조회",
+  [PERMISSIONS.QUEST_MANAGE]: "퀘스트 생성·수정·삭제",
+  [PERMISSIONS.QUEST_REDEEM]: "퀘스트 보상 확인·지급 처리",
 };
 
 export const PERMISSION_GROUPS = [
@@ -413,6 +425,15 @@ export const PERMISSION_GROUPS = [
       PERMISSIONS.BOARD_MANAGE,
       PERMISSIONS.CALENDAR_MANAGE,
       PERMISSIONS.TODO_MANAGE,
+    ],
+  },
+  {
+    key: "quest",
+    label: "손님 퀘스트",
+    permissions: [
+      PERMISSIONS.QUEST_VIEW,
+      PERMISSIONS.QUEST_MANAGE,
+      PERMISSIONS.QUEST_REDEEM,
     ],
   },
   {
@@ -886,6 +907,54 @@ export async function migrateChatPermissions(log = console) {
   if (rows.length > 0) {
     log.info(
       `[auth] 사내 메신저 권한을 ${rows.length}건에 켰습니다: ${rows
+        .map((row) => row.login_id)
+        .join(", ")}`
+    );
+  }
+
+  return { migrated: rows.length, skipped: false };
+}
+
+// P23 — 손님 퀘스트 권한이 생기기 전에 저장된 계정은 permissions 배열이 명시적으로
+// 들어 있어서 역할 기본값(quest.redeem 등)을 못 받습니다. 한 번만 켜 줍니다.
+export async function migrateQuestPermissions(log = console) {
+  const MARKER = "quest_permissions_v1";
+
+  if (await schemaMarkerExists(MARKER)) {
+    return { migrated: 0, skipped: true };
+  }
+
+  const { rows } = await pool.query(
+    `select id, login_id, role, permissions
+       from public.employees
+      where permissions is not null
+        and coalesce(array_length(permissions, 1), 0) > 0
+        and not (permissions && $1::text[])`,
+    [[PERMISSIONS.QUEST_VIEW, PERMISSIONS.QUEST_MANAGE, PERMISSIONS.QUEST_REDEEM]]
+  );
+
+  for (const row of rows) {
+    const additions =
+      row.role === "STAFF"
+        ? [PERMISSIONS.QUEST_REDEEM]
+        : [
+            PERMISSIONS.QUEST_VIEW,
+            PERMISSIONS.QUEST_MANAGE,
+            PERMISSIONS.QUEST_REDEEM,
+          ];
+    const next = normalizePermissions([...row.permissions, ...additions]);
+
+    await pool.query("update public.employees set permissions = $1 where id = $2", [
+      next,
+      row.id,
+    ]);
+  }
+
+  await writeSchemaMarker(MARKER);
+
+  if (rows.length > 0) {
+    log.info(
+      `[auth] 손님 퀘스트 권한을 ${rows.length}건에 켰습니다: ${rows
         .map((row) => row.login_id)
         .join(", ")}`
     );

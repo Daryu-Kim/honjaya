@@ -400,6 +400,168 @@
           </div>
         </div>
       </div>
+
+      <!-- 퀘스트 탭 -->
+      <div v-else-if="activeTab === 'quests'" class="tab-panel">
+        <div class="panel-head quest-panel-head">
+          <div>
+            <h2>손님 퀘스트</h2>
+            <p>손님이 요청한 퀘스트 보상을 확인하고 지급 처리할 수 있어요.</p>
+          </div>
+          <button
+            type="button"
+            class="quest-refresh-button"
+            :disabled="isLoadingQuestClaims"
+            @click="loadQuestClaims()"
+          >
+            {{ isLoadingQuestClaims ? "불러오는 중…" : "새로고침" }}
+          </button>
+        </div>
+
+        <div class="quest-summary-row">
+          <div class="quest-summary-chip is-pending">
+            <span>확인 대기</span>
+            <strong>{{ questClaimSummary.pending }}</strong>
+          </div>
+          <div class="quest-summary-chip is-delivered">
+            <span>지급 완료</span>
+            <strong>{{ questClaimSummary.delivered }}</strong>
+          </div>
+          <div class="quest-summary-chip is-rejected">
+            <span>거절</span>
+            <strong>{{ questClaimSummary.rejected }}</strong>
+          </div>
+        </div>
+
+        <p v-if="questClaimError" class="quest-claim-error">
+          {{ questClaimError }}
+        </p>
+
+        <div
+          v-if="isLoadingQuestClaims && questClaims.length === 0"
+          class="empty-box"
+        >
+          <p>퀘스트 요청을 불러오는 중이에요.</p>
+        </div>
+
+        <div v-else-if="pendingQuestClaims.length === 0" class="empty-box">
+          <p>지금 확인할 퀘스트 요청이 없어요.</p>
+        </div>
+
+        <div v-else class="quest-claim-list">
+          <article
+            v-for="claim in pendingQuestClaims"
+            :key="claim.id"
+            class="list-card quest-claim-card"
+          >
+            <div class="quest-claim-head">
+              <div>
+                <span class="quest-claim-table">
+                  {{ questTableLabel(claim) }}
+                </span>
+                <strong>{{ claim.questTitle }}</strong>
+              </div>
+              <span
+                class="quest-status-badge"
+                :class="`is-${String(claim.status || '').toLowerCase()}`"
+              >
+                {{ QUEST_CLAIM_STATUS_LABELS[claim.status] || claim.status }}
+              </span>
+            </div>
+
+            <div class="quest-claim-meta">
+              <span v-if="claim.guestNickname">
+                손님 표시명 · {{ claim.guestNickname }}
+              </span>
+              <span>요청 시각 · {{ formatQuestTime(claim.requestedAt) }}</span>
+            </div>
+
+            <div class="quest-claim-reward">
+              <span>보상</span>
+              <strong>{{ claim.rewardText }}</strong>
+            </div>
+
+            <div class="quest-claim-checks">
+              <span :class="{ ok: claim.linkOpened }">
+                {{
+                  claim.linkOpened ? "링크 열람 확인됨" : "링크 열람 기록 없음"
+                }}
+              </span>
+              <span v-if="claim.tableClaimCount >= 2" class="warn">
+                오늘 이 테이블 요청 {{ claim.tableClaimCount }}건
+              </span>
+            </div>
+
+            <div v-if="canRedeemQuest" class="action-row quest-claim-actions">
+              <button
+                type="button"
+                :disabled="questClaimBusyId === claim.id"
+                @click="handleDeliverQuestClaim(claim)"
+              >
+                {{ questClaimBusyId === claim.id ? "처리 중…" : "지급 완료" }}
+              </button>
+              <button
+                type="button"
+                class="danger"
+                :disabled="questClaimBusyId === claim.id"
+                @click="handleRejectQuestClaim(claim)"
+              >
+                거절
+              </button>
+            </div>
+            <p v-else class="quest-claim-readonly">
+              지급 처리 권한이 없어요. 매니저에게 요청해 주세요.
+            </p>
+          </article>
+        </div>
+
+        <div v-if="resolvedQuestClaims.length > 0" class="quest-history">
+          <div class="quest-history-head">
+            <h3>오늘 처리 내역</h3>
+            <span>{{ resolvedQuestClaims.length }}건</span>
+          </div>
+
+          <div class="quest-claim-list">
+            <article
+              v-for="claim in resolvedQuestClaims"
+              :key="`history-${claim.id}`"
+              class="list-card quest-claim-card is-history"
+            >
+              <div class="quest-claim-head">
+                <div>
+                  <span class="quest-claim-table">
+                    {{ questTableLabel(claim) }}
+                  </span>
+                  <strong>{{ claim.questTitle }}</strong>
+                </div>
+                <span
+                  class="quest-status-badge"
+                  :class="`is-${String(claim.status || '').toLowerCase()}`"
+                >
+                  {{ QUEST_CLAIM_STATUS_LABELS[claim.status] || claim.status }}
+                </span>
+              </div>
+
+              <div class="quest-claim-meta">
+                <span>보상 · {{ claim.rewardText }}</span>
+                <span>
+                  {{ formatQuestTime(claim.resolvedAt || claim.requestedAt) }}
+                  <template v-if="claim.resolvedByName">
+                    · {{ claim.resolvedByName }}
+                  </template>
+                </span>
+              </div>
+
+              <p
+                v-if="claim.status === 'REJECTED' && claim.rejectReason"
+                class="quest-claim-reason"
+              >
+                거절 사유 · {{ claim.rejectReason }}
+              </p>
+            </article>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- 테이블 상세 모달 -->
@@ -2038,6 +2200,13 @@ import {
 } from "@/lib/alerts";
 import PrepaidSellModal from "@/components/tablet/PrepaidSellModal.vue";
 import GiftSellModal from "@/components/tablet/GiftSellModal.vue";
+import {
+  QUEST_CLAIM_STATUS_LABELS,
+  deliverQuestClaim,
+  fetchQuestClaims,
+  formatQuestTime,
+  rejectQuestClaim,
+} from "@/lib/quests.js";
 
 const router = useRouter();
 
@@ -2229,11 +2398,19 @@ const manualOptionModalState = ref({
   validationMessage: "",
 });
 
-const tabList = [
-  { key: "tables", label: "테이블" },
-  { key: "orders", label: "주문" },
-  { key: "recipes", label: "레시피" },
-];
+const tabList = computed(() => {
+  const tabs = [
+    { key: "tables", label: "테이블" },
+    { key: "orders", label: "주문" },
+    { key: "recipes", label: "레시피" },
+  ];
+
+  if (hasPermission("quest.redeem")) {
+    tabs.push({ key: "quests", label: "퀘스트" });
+  }
+
+  return tabs;
+});
 
 const isTableNumberCleanupScanning = ref(false);
 const isTableNumberCleanupRunning = ref(false);
@@ -2269,6 +2446,162 @@ const tableMasterList = ref([]);
 let unsubscribeOrders = null;
 let unsubscribeCategories = null;
 let unsubscribeProducts = null;
+
+const questClaims = ref([]);
+const questClaimSummary = ref({ pending: 0, delivered: 0, rejected: 0 });
+const isLoadingQuestClaims = ref(false);
+const questClaimError = ref("");
+const questClaimBusyId = ref("");
+let questClaimPollTimer = null;
+
+const canRedeemQuest = computed(() => hasPermission("quest.redeem"));
+
+const pendingQuestClaims = computed(() =>
+  questClaims.value.filter((claim) => claim.status === "PENDING")
+);
+
+const resolvedQuestClaims = computed(() =>
+  questClaims.value.filter((claim) => claim.status !== "PENDING")
+);
+
+function questTableLabel(claim) {
+  const number = String(claim?.tableNumber || "").trim();
+
+  return number ? `${number}번 테이블` : "테이블 미지정";
+}
+
+async function loadQuestClaims({ silent = false } = {}) {
+  if (!canRedeemQuest.value) {
+    questClaims.value = [];
+    questClaimSummary.value = { pending: 0, delivered: 0, rejected: 0 };
+    return;
+  }
+
+  if (!silent) {
+    isLoadingQuestClaims.value = true;
+  }
+
+  try {
+    const result = await fetchQuestClaims();
+
+    questClaims.value = Array.isArray(result?.claims) ? result.claims : [];
+    questClaimSummary.value = result?.summary || {
+      pending: 0,
+      delivered: 0,
+      rejected: 0,
+    };
+    questClaimError.value = "";
+  } catch (error) {
+    console.error("퀘스트 요청 조회 실패:", error);
+
+    if (!silent) {
+      questClaimError.value =
+        error?.message || "퀘스트 요청을 불러오지 못했어요.";
+    }
+  } finally {
+    isLoadingQuestClaims.value = false;
+  }
+}
+
+function stopQuestClaimPolling() {
+  if (questClaimPollTimer) {
+    clearInterval(questClaimPollTimer);
+    questClaimPollTimer = null;
+  }
+}
+
+function startQuestClaimPolling() {
+  stopQuestClaimPolling();
+
+  if (!canRedeemQuest.value) {
+    return;
+  }
+
+  // SSE 연결을 더 늘리지 않고, 퀘스트 탭을 보는 동안만 짧게 폴링합니다.
+  questClaimPollTimer = setInterval(() => {
+    if (document.visibilityState === "hidden") {
+      return;
+    }
+
+    if (activeTab.value !== "quests") {
+      return;
+    }
+
+    loadQuestClaims({ silent: true });
+  }, 8000);
+}
+
+async function handleDeliverQuestClaim(claim) {
+  if (!claim?.id || questClaimBusyId.value) {
+    return;
+  }
+
+  const confirmed = window.confirm(
+    `${questTableLabel(claim)} · ${claim.questTitle}\n보상: ${
+      claim.rewardText
+    }\n\n보상 지급을 완료 처리할까요?`
+  );
+
+  if (!confirmed) {
+    return;
+  }
+
+  questClaimBusyId.value = claim.id;
+  questClaimError.value = "";
+
+  try {
+    await deliverQuestClaim(claim.id);
+    await loadQuestClaims({ silent: true });
+  } catch (error) {
+    console.error("퀘스트 지급 처리 실패:", error);
+    const message = error?.message || "퀘스트 지급 처리에 실패했어요.";
+    await loadQuestClaims({ silent: true });
+    questClaimError.value = message;
+  } finally {
+    questClaimBusyId.value = "";
+  }
+}
+
+async function handleRejectQuestClaim(claim) {
+  if (!claim?.id || questClaimBusyId.value) {
+    return;
+  }
+
+  const reason = window.prompt(
+    `${questTableLabel(
+      claim
+    )} 퀘스트 요청을 거절할 사유를 입력해 주세요. (비워도 됩니다)`,
+    ""
+  );
+
+  if (reason === null) {
+    return;
+  }
+
+  questClaimBusyId.value = claim.id;
+  questClaimError.value = "";
+
+  try {
+    await rejectQuestClaim(claim.id, reason.trim());
+    await loadQuestClaims({ silent: true });
+  } catch (error) {
+    console.error("퀘스트 거절 처리 실패:", error);
+    const message = error?.message || "퀘스트 거절 처리에 실패했어요.";
+    await loadQuestClaims({ silent: true });
+    questClaimError.value = message;
+  } finally {
+    questClaimBusyId.value = "";
+  }
+}
+
+watch(activeTab, (tab) => {
+  if (tab === "quests") {
+    loadQuestClaims();
+    startQuestClaimPolling();
+  } else {
+    stopQuestClaimPolling();
+  }
+});
 
 const recipeKeyword = ref("");
 const selectedRecipeCategory = ref("all");
@@ -4679,6 +5012,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  stopQuestClaimPolling();
   if (unsubscribeOrderSheets) unsubscribeOrderSheets();
   if (unsubscribeTableMaster) unsubscribeTableMaster();
   if (unsubscribeOrders) unsubscribeOrders();
@@ -6046,6 +6380,253 @@ onUnmounted(() => {
   opacity: 0;
 }
 
+.quest-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.quest-refresh-button {
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.quest-refresh-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.quest-summary-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.quest-summary-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.quest-summary-chip span {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.quest-summary-chip strong {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.quest-summary-chip.is-pending strong {
+  color: #f5d58a;
+}
+
+.quest-summary-chip.is-delivered strong {
+  color: #86efac;
+}
+
+.quest-summary-chip.is-rejected strong {
+  color: #fecaca;
+}
+
+.quest-claim-error {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(248, 113, 113, 0.16);
+  color: #fecaca;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.quest-claim-list {
+  display: grid;
+  gap: 12px;
+}
+
+.quest-claim-card {
+  display: grid;
+  gap: 12px;
+}
+
+.quest-claim-card.is-history {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.quest-claim-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quest-claim-head > div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.quest-claim-table {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #f5d58a;
+}
+
+.quest-claim-head strong {
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.quest-status-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 76px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.quest-status-badge.is-pending {
+  background: rgba(245, 213, 138, 0.18);
+  color: #f5d58a;
+}
+
+.quest-status-badge.is-delivered {
+  background: rgba(134, 239, 172, 0.18);
+  color: #86efac;
+}
+
+.quest-status-badge.is-rejected {
+  background: rgba(252, 165, 165, 0.18);
+  color: #fecaca;
+}
+
+.quest-claim-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.quest-claim-reward {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(245, 213, 138, 0.1);
+}
+
+.quest-claim-reward span {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.quest-claim-reward strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: #f5d58a;
+}
+
+.quest-claim-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quest-claim-checks span {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.quest-claim-checks span.ok {
+  background: rgba(134, 239, 172, 0.14);
+  color: #86efac;
+}
+
+.quest-claim-checks span.warn {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fbbf24;
+}
+
+.quest-claim-actions button {
+  min-width: 120px;
+  height: 44px;
+  font-size: 14px;
+}
+
+.quest-claim-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.quest-claim-readonly {
+  margin: 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.quest-claim-reason {
+  margin: 0;
+  font-size: 12px;
+  color: #fecaca;
+}
+
+.quest-history {
+  display: grid;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.quest-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quest-history-head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.quest-history-head span {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
 @media (max-width: 1280px) {
   .table-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -6079,6 +6660,19 @@ onUnmounted(() => {
 
   .header-summary {
     width: 100%;
+  }
+
+  .quest-panel-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .quest-refresh-button {
+    width: 100%;
+  }
+
+  .quest-summary-row {
+    grid-template-columns: 1fr;
   }
 
   .table-grid {
