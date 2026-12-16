@@ -20,7 +20,6 @@ begin
     'order_sheets',
     'orders',
     'active_order_sheets',
-    'chat_messages',
     'products',
     'categories',
     'counters'
@@ -47,7 +46,6 @@ end $$;
 alter table public.order_sheets replica identity full;
 alter table public.orders replica identity full;
 alter table public.active_order_sheets replica identity full;
-alter table public.chat_messages replica identity full;
 alter table public.products replica identity full;
 alter table public.categories replica identity full;
 alter table public.counters replica identity full;

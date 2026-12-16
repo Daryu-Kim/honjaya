@@ -7,10 +7,11 @@ import pg from "pg";
 import { repoRoot, serverRoot } from "../src/config.js";
 
 // 새 DB 에는 필요 없는(운영 데이터 전용) 패치와 Supabase 전용 패치는 건너뜁니다.
+//   002: 예전 손님 채팅(chat_messages) · 선물 컬럼 패치 (P22 사내 메신저 chat_messages 와 충돌)
 //   003: 전체 상품 판매중지 (데이터 조작)
 //   004: 칵테일 카테고리 삭제 (데이터 조작)
 //   007: Edge Function + pg_net 기반 푸시 트리거 (Supabase 전용)
-const SKIP_PATCH_NUMBERS = new Set(["003", "004", "007"]);
+const SKIP_PATCH_NUMBERS = new Set(["002", "003", "004", "007"]);
 
 // 이 스키마는 Supabase 의 RLS 역할을 전제로 작성되어 있어서, 먼저 역할을 만들어 둡니다.
 const BOOTSTRAP_SQL = `
@@ -291,7 +292,7 @@ export function schemaFingerprint() {
 
 // SQL 파일이 만들어야 하는 테이블 이름 목록.
 // 목록을 손으로 관리하면 꼭 빠뜨리기 때문에 파일에서 직접 읽습니다.
-// 중간에 drop table 로 지우는 테이블(예: chat_messages)은 최종 목록에서 뺍니다.
+// 중간에 drop table 로 지우는 테이블(예: hearts)은 최종 목록에서 뺍니다.
 export function expectedTables() {
   const tables = new Set();
 

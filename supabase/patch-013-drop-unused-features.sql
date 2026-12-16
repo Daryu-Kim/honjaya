@@ -35,7 +35,27 @@ $$;
 -- ---------------------------------------------------------------------------
 -- 2) 테이블 제거
 -- ---------------------------------------------------------------------------
-drop table if exists public.chat_messages cascade;
+-- P22 사내 메신저가 같은 이름(chat_messages)을 새 구조(room_id)로 씁니다.
+-- 예전 손님 채팅 표(room_key 있고 room_id 없는 표)일 때만 지웁니다.
+do $$
+begin
+  if exists (
+    select 1
+      from information_schema.columns
+     where table_schema = 'public'
+       and table_name = 'chat_messages'
+       and column_name = 'room_key'
+  ) and not exists (
+    select 1
+      from information_schema.columns
+     where table_schema = 'public'
+       and table_name = 'chat_messages'
+       and column_name = 'room_id'
+  ) then
+    execute format('drop table if exists %I.%I cascade', 'public', 'chat_messages');
+  end if;
+end $$;
+
 drop table if exists public.hearts cascade;
 drop table if exists public.market_history cascade;
 drop table if exists public.push_subscriptions cascade;

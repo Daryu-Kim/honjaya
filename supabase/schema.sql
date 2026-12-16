@@ -102,22 +102,8 @@ create table if not exists public.active_order_sheets (
   updated_at timestamptz not null default now()
 );
 
-create table if not exists public.chat_messages (
-  id text primary key,
-  message text not null default '',
-  message_type text not null default 'USER', -- USER | ADMIN | SYSTEM
-  table_number text not null default '',
-  nickname text not null default '',
-  sender_label text not null default '',
-  is_deleted boolean not null default false,
-  -- chat rooms: 'global' (all tables), 'staff_<table>' (table <-> staff),
-  -- 'dm_<a>_<b>' (table <-> table, numbers sorted ascending)
-  room_type text not null default 'GLOBAL', -- GLOBAL | STAFF | DIRECT
-  room_key text not null default 'global',
-  recipient_table_number text not null default '',
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
+-- chat_messages 는 P22 사내 메신저 표(server/sql/chat.sql)가 소유합니다.
+-- 예전 손님 채팅 정의를 여기에 두면 재적용 때 새 표와 충돌합니다.
 
 -- 익명 하트: 보낸 사람은 공개되지 않고, 서로 하트를 주고받으면 닉네임이 공개됩니다.
 create table if not exists public.hearts (
@@ -160,12 +146,6 @@ create index if not exists orders_created_at_idx
 create index if not exists orders_order_sheet_id_idx
   on public.orders (order_sheet_id);
 
-create index if not exists chat_messages_created_at_idx
-  on public.chat_messages (created_at);
-
-create index if not exists chat_messages_room_key_created_at_idx
-  on public.chat_messages (room_key, created_at);
-
 create index if not exists hearts_business_date_created_at_idx
   on public.hearts (business_date desc, created_at desc);
 
@@ -184,7 +164,6 @@ alter table public.products enable row level security;
 alter table public.order_sheets enable row level security;
 alter table public.orders enable row level security;
 alter table public.active_order_sheets enable row level security;
-alter table public.chat_messages enable row level security;
 alter table public.hearts enable row level security;
 alter table public.counters enable row level security;
 
@@ -197,7 +176,6 @@ grant select, insert, update, delete on public.products to anon, authenticated;
 grant select, insert, update on public.order_sheets to anon, authenticated;
 grant select, insert, update on public.orders to anon, authenticated;
 grant select, insert, update, delete on public.active_order_sheets to anon, authenticated;
-grant select, insert, update on public.chat_messages to anon, authenticated;
 grant select, insert, update, delete on public.hearts to anon, authenticated;
 grant select, insert, update on public.counters to anon, authenticated;
 
@@ -224,10 +202,6 @@ create policy "active_order_sheets: app all"
   on public.active_order_sheets for all to anon, authenticated
   using (true) with check (true);
 
-create policy "chat_messages: app all"
-  on public.chat_messages for all to anon, authenticated
-  using (true) with check (true);
-
 create policy "hearts: app all"
   on public.hearts for all to anon, authenticated
   using (true) with check (true);
@@ -244,7 +218,6 @@ alter publication supabase_realtime add table
   public.order_sheets,
   public.orders,
   public.active_order_sheets,
-  public.chat_messages,
   public.hearts,
   public.products,
   public.categories,
@@ -254,7 +227,6 @@ alter publication supabase_realtime add table
 alter table public.order_sheets replica identity full;
 alter table public.orders replica identity full;
 alter table public.active_order_sheets replica identity full;
-alter table public.chat_messages replica identity full;
 alter table public.hearts replica identity full;
 alter table public.products replica identity full;
 alter table public.categories replica identity full;
