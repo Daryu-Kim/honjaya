@@ -9,6 +9,7 @@ import AdminProductView from "@/views/Admin/AdminProductView.vue";
 import AdminProductFormView from "@/views/Admin/AdminProductFormView.vue";
 import AdminCategoryView from "@/views/Admin/AdminCategoryView.vue";
 import AdminTableView from "@/views/Admin/AdminTableView.vue";
+import AdminSeatQrView from "@/views/Admin/AdminSeatQrView.vue";
 import AdminRecipeView from "@/views/Admin/AdminRecipeView.vue";
 import TabletAdminView from "@/views/Tablet/TabletAdminView.vue";
 import AdminDashboardView from "@/views/Admin/AdminDashboardView.vue";
@@ -475,6 +476,12 @@ const routes = [
         path: "tables",
         name: "admin-tables",
         component: AdminTableView,
+      },
+      {
+        path: "seat-qr",
+        name: "admin-seat-qr",
+        component: AdminSeatQrView,
+        meta: { permission: "table.view" },
       },
       {
         // 사장 전용. 메뉴에서도 employee.manage 권한이 없으면 숨깁니다.

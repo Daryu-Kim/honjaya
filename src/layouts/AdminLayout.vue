@@ -316,6 +316,13 @@ const menuList = [
     permission: "table.view",
   },
   {
+    to: "/admin/seat-qr",
+    label: "좌석 QR 인쇄",
+    description: "자리별 QR 생성·인쇄",
+    matchStartsWith: "/admin/seat-qr",
+    permission: "table.view",
+  },
+  {
     to: "/admin/employees",
     label: "직원 관리",
     description: "계정·권한 직접 설정",
