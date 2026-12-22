@@ -70,6 +70,8 @@ export const config = {
   // 손님 테이블 세션(쿠키). 술자리 한 번을 덮을 정도로 넉넉하게 잡습니다.
   guestCookieName: process.env.GUEST_COOKIE_NAME || "hj_guest",
   guestSessionHours: Number(process.env.GUEST_SESSION_HOURS || 12),
+  // 손님 결제 태블릿(카운터 손님용 화면) 기기 쿠키. 한 번 페어링하면 계속 유지합니다.
+  payDisplayCookieName: process.env.PAY_DISPLAY_COOKIE_NAME || "hj_pay",
   // 기프티콘 링크·문자에 넣는 손님용 주소(공개 카드 페이지).
   publicAppUrl: String(
     process.env.PUBLIC_APP_URL || "https://honjaya.vercel.app"

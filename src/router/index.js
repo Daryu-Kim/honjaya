@@ -10,8 +10,10 @@ import AdminProductFormView from "@/views/Admin/AdminProductFormView.vue";
 import AdminCategoryView from "@/views/Admin/AdminCategoryView.vue";
 import AdminTableView from "@/views/Admin/AdminTableView.vue";
 import AdminSeatQrView from "@/views/Admin/AdminSeatQrView.vue";
+import AdminPayDisplayView from "@/views/Admin/AdminPayDisplayView.vue";
 import AdminRecipeView from "@/views/Admin/AdminRecipeView.vue";
 import TabletAdminView from "@/views/Tablet/TabletAdminView.vue";
+import PayDisplayView from "@/views/Pay/PayDisplayView.vue";
 import AdminDashboardView from "@/views/Admin/AdminDashboardView.vue";
 import AdminAttendanceView from "@/views/Admin/AdminAttendanceView.vue";
 import AdminChatBoardView from "@/views/Admin/AdminChatBoardView.vue";
@@ -484,6 +486,13 @@ const routes = [
         meta: { permission: "table.view" },
       },
       {
+        // 손님 결제 태블릿(P24) 연결·관리.
+        path: "pay-display",
+        name: "admin-pay-display",
+        component: AdminPayDisplayView,
+        meta: { permission: "payment.view" },
+      },
+      {
         // 사장 전용. 메뉴에서도 employee.manage 권한이 없으면 숨깁니다.
         path: "employees",
         name: "admin-employees",
@@ -498,6 +507,12 @@ const routes = [
         meta: { permission: "discord.view" },
       },
     ],
+  },
+  {
+    // 손님 결제 태블릿(P24). 직원 로그인 없이 기기 쿠키로만 동작합니다.
+    path: "/pay",
+    name: "pay-display",
+    component: PayDisplayView,
   },
   {
     path: "/tablet",

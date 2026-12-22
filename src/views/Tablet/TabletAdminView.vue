@@ -1248,6 +1248,106 @@
             </div>
           </div>
 
+          <div class="modal-section pay-display-section">
+            <div class="section-title-row">
+              <h4>손님 태블릿</h4>
+              <div class="section-action-row">
+                <button
+                  type="button"
+                  class="quick-button"
+                  :disabled="payPairingState.loading"
+                  @click="createPayPairingCode"
+                >
+                  {{
+                    payPairingState.loading ? "코드 발급 중..." : "연결 코드"
+                  }}
+                </button>
+                <button
+                  v-if="!activePaymentRequest"
+                  type="button"
+                  class="quick-button"
+                  :disabled="
+                    payDisplayRequestBusy || !paymentModalState.orderSheetId
+                  "
+                  @click="sendBillToCustomerTablet"
+                >
+                  계산서 보내기
+                </button>
+                <template v-else>
+                  <button
+                    type="button"
+                    class="quick-button"
+                    :disabled="payDisplayRequestBusy"
+                    @click="sendBillToCustomerTablet"
+                  >
+                    다시 보내기
+                  </button>
+                  <button
+                    type="button"
+                    class="danger-small-button"
+                    :disabled="payDisplayRequestBusy"
+                    @click="cancelCustomerTabletRequest"
+                  >
+                    취소
+                  </button>
+                </template>
+              </div>
+            </div>
+
+            <div v-if="payPairingState.code" class="pay-pairing-box">
+              <p class="pay-pairing-code">{{ payPairingState.code }}</p>
+              <p class="modal-empty-text">
+                손님 태블릿 연결 화면에 5분 안에 입력하세요. (1회용)
+              </p>
+            </div>
+            <p v-if="payPairingState.error" class="pay-pairing-error">
+              {{ payPairingState.error }}
+            </p>
+
+            <template v-if="activePaymentRequest">
+              <p
+                v-if="activePaymentRequest.status === 'SENT'"
+                class="modal-empty-text"
+              >
+                손님 태블릿에서 결제 수단과 영수증 옵션을 고르는 중이에요.
+              </p>
+              <div v-else class="pay-display-selection">
+                <p class="pay-display-selection-line">
+                  <span>손님 선택</span>
+                  <strong>
+                    {{ activePaymentRequestMethodLabel }} ·
+                    {{ formatPrice(activePaymentRequest.amount) }}원
+                  </strong>
+                </p>
+                <p class="pay-display-selection-line">
+                  <span>영수증</span>
+                  <strong>
+                    {{
+                      activePaymentRequest.receiptRequested ? "받음" : "안 받음"
+                    }}
+                  </strong>
+                </p>
+                <p class="pay-display-selection-line">
+                  <span>현금영수증</span>
+                  <strong>{{
+                    payDisplayCashReceiptText(activePaymentRequest)
+                  }}</strong>
+                </p>
+                <p
+                  v-if="activePaymentRequest.customerNote"
+                  class="pay-display-selection-line"
+                >
+                  <span>요청사항</span>
+                  <strong>{{ activePaymentRequest.customerNote }}</strong>
+                </p>
+              </div>
+            </template>
+            <p v-else class="modal-empty-text">
+              계산서를 보내면 손님 태블릿에서 결제 수단·영수증 옵션을 고를 수
+              있어요.
+            </p>
+          </div>
+
           <div class="modal-section">
             <div class="section-title-row">
               <h4>할인</h4>
@@ -2207,6 +2307,13 @@ import {
   formatQuestTime,
   rejectQuestClaim,
 } from "@/lib/quests.js";
+import {
+  cancelPayDisplayRequest,
+  createPayDisplayPairingCode,
+  fetchPayDisplayRequests,
+  getPayDisplayCashReceiptTypeLabel,
+  sendPayDisplayRequest,
+} from "@/lib/payDisplay";
 
 const router = useRouter();
 
@@ -2446,6 +2553,15 @@ const tableMasterList = ref([]);
 let unsubscribeOrders = null;
 let unsubscribeCategories = null;
 let unsubscribeProducts = null;
+
+// 손님 결제 태블릿(P24) — 계산서 요청 목록과 연결 코드 상태.
+const payDisplayRequests = ref([]);
+const payPairingState = ref({ loading: false, code: "", error: "" });
+const payDisplayRequestBusy = ref(false);
+let payDisplayAppliedRequestId = "";
+let seenPayDisplaySelectedIds = new Set();
+let hasLoadedPayDisplayRequests = false;
+let unsubscribePayDisplayRequests = null;
 
 const questClaims = ref([]);
 const questClaimSummary = ref({ pending: 0, delivered: 0, rejected: 0 });
@@ -3138,6 +3254,27 @@ const paymentRemainingAmount = computed(() => {
   return paymentDueAmount.value - paymentSplitTotal.value;
 });
 
+const activePaymentRequest = computed(() => {
+  if (!paymentModalState.value.isOpen) return null;
+
+  const orderSheetId = String(paymentModalState.value.orderSheetId || "");
+
+  if (!orderSheetId) return null;
+
+  return (
+    payDisplayRequests.value.find(
+      (item) =>
+        String(item.orderSheetId || "") === orderSheetId &&
+        (item.status === "SENT" || item.status === "SELECTED")
+    ) || null
+  );
+});
+
+const activePaymentRequestMethodLabel = computed(() => {
+  const method = activePaymentRequest.value?.selectedMethods?.[0]?.method || "";
+  return method ? getPaymentMethodLabel(method) : "-";
+});
+
 function formatPrice(value) {
   return Number(value || 0).toLocaleString("ko-KR");
 }
@@ -3210,6 +3347,40 @@ function createPaymentSplit(method = "CARD", amount = 0, payerLabel = "") {
     giftCode: "",
     amount: Number(amount || 0),
   };
+}
+
+function payDisplayCashReceiptText(request) {
+  if (!request?.cashReceiptRequested) return "없음";
+
+  const typeLabel = getPayDisplayCashReceiptTypeLabel(request.cashReceiptType);
+  return `${typeLabel} ${request.cashReceiptNumber || ""}`.trim();
+}
+
+// 손님이 고른 결제 수단을 결제 모달의 결제 분할에 한 번만 반영합니다.
+function applyCustomerSelectionToPaymentModal(request) {
+  if (!request || request.status !== "SELECTED") return;
+  if (payDisplayAppliedRequestId === request.id) return;
+
+  const modal = paymentModalState.value;
+
+  if (!modal.isOpen) return;
+  if (String(modal.orderSheetId || "") !== String(request.orderSheetId || "")) {
+    return;
+  }
+
+  const method = request.selectedMethods?.[0]?.method || "";
+
+  if (!paymentMethodOptions.some((option) => option.value === method)) {
+    payDisplayAppliedRequestId = request.id;
+    return;
+  }
+
+  if (paymentDueAmount.value <= 0) return;
+
+  payDisplayAppliedRequestId = request.id;
+  paymentModalState.value.paymentSplits = [
+    createPaymentSplit(method, paymentDueAmount.value),
+  ];
 }
 
 function getRepresentativePaymentMethod(paymentSplits) {
@@ -3698,6 +3869,39 @@ async function loadOrderSheets() {
   } finally {
     isLoadingOrderSheets.value = false;
   }
+}
+
+async function loadPayDisplayRequests() {
+  try {
+    const list = await fetchPayDisplayRequests();
+    const selectedIds = list
+      .filter((item) => item.status === "SELECTED")
+      .map((item) => item.id);
+
+    if (hasLoadedPayDisplayRequests) {
+      const hasNewSelection = selectedIds.some(
+        (id) => !seenPayDisplaySelectedIds.has(id)
+      );
+
+      if (hasNewSelection) {
+        playNotificationSound("payment");
+      }
+    }
+
+    hasLoadedPayDisplayRequests = true;
+    seenPayDisplaySelectedIds = new Set(selectedIds);
+    payDisplayRequests.value = list;
+  } catch (error) {
+    console.error("손님 태블릿 요청 조회 실패:", error);
+  }
+}
+
+function subscribePayDisplayRequests() {
+  unsubscribePayDisplayRequests = subscribeTable(
+    "payment_requests",
+    loadPayDisplayRequests,
+    { pollMs: 30000 }
+  );
 }
 
 function subscribeOrderSheets() {
@@ -4519,6 +4723,72 @@ function selectManualProduct(product) {
   addManualSimpleProduct(product);
 }
 
+async function createPayPairingCode() {
+  if (payPairingState.value.loading) return;
+
+  payPairingState.value = { loading: true, code: "", error: "" };
+
+  try {
+    const { code } = await createPayDisplayPairingCode();
+    payPairingState.value = { loading: false, code, error: "" };
+  } catch (error) {
+    console.error("손님 태블릿 연결 코드 발급 실패:", error);
+    payPairingState.value = {
+      loading: false,
+      code: "",
+      error: error?.message || "연결 코드를 발급하지 못했어요.",
+    };
+  }
+}
+
+async function sendBillToCustomerTablet() {
+  if (payDisplayRequestBusy.value) return;
+
+  const orderSheetId = paymentModalState.value.orderSheetId;
+
+  if (!orderSheetId) {
+    alert("주문서가 아직 만들어지지 않았어요.");
+    return;
+  }
+
+  payDisplayRequestBusy.value = true;
+
+  try {
+    await runGlobalBusy(async () => {
+      await sendPayDisplayRequest(orderSheetId);
+      await loadPayDisplayRequests();
+    }, "손님 태블릿으로 계산서를 보내는 중이에요.");
+  } catch (error) {
+    console.error("손님 태블릿 계산서 전송 실패:", error);
+    alert(error?.message || "손님 태블릿으로 계산서를 보내지 못했어요.");
+  } finally {
+    payDisplayRequestBusy.value = false;
+  }
+}
+
+async function cancelCustomerTabletRequest() {
+  if (payDisplayRequestBusy.value) return;
+
+  const request = activePaymentRequest.value;
+
+  if (!request) return;
+  if (!window.confirm("손님 태블릿으로 보낸 계산서를 취소할까요?")) return;
+
+  payDisplayRequestBusy.value = true;
+
+  try {
+    await runGlobalBusy(async () => {
+      await cancelPayDisplayRequest(request.id);
+      await loadPayDisplayRequests();
+    }, "손님 태블릿 계산서 요청을 취소하는 중이에요.");
+  } catch (error) {
+    console.error("손님 태블릿 계산서 취소 실패:", error);
+    alert(error?.message || "계산서 요청을 취소하지 못했어요.");
+  } finally {
+    payDisplayRequestBusy.value = false;
+  }
+}
+
 function openTablePaymentModal(table) {
   const amount = Number(table.totalAmount || 0);
   const paidAmount = Number(table.paidAmount || 0);
@@ -4528,6 +4798,8 @@ function openTablePaymentModal(table) {
   resetPaymentCouponState();
   resetPaymentPrepaidState();
   resetPaymentGiftState();
+
+  payDisplayAppliedRequestId = "";
 
   paymentModalState.value = {
     isOpen: true,
@@ -4543,6 +4815,20 @@ function openTablePaymentModal(table) {
     customerName: "",
     marketingConsent: false,
   };
+
+  const openOrderSheetId = paymentModalState.value.orderSheetId;
+
+  if (!openOrderSheetId) return;
+
+  const selectedRequest = payDisplayRequests.value.find(
+    (item) =>
+      item.status === "SELECTED" &&
+      String(item.orderSheetId || "") === String(openOrderSheetId)
+  );
+
+  if (selectedRequest) {
+    applyCustomerSelectionToPaymentModal(selectedRequest);
+  }
 }
 
 function closePaymentModal() {
@@ -4550,6 +4836,9 @@ function closePaymentModal() {
   resetPaymentCouponState();
   resetPaymentPrepaidState();
   resetPaymentGiftState();
+
+  payDisplayAppliedRequestId = "";
+  payPairingState.value = { loading: false, code: "", error: "" };
 
   paymentModalState.value = {
     isOpen: false,
@@ -5002,12 +5291,19 @@ watch(paymentDueAmount, (amount) => {
   paymentModalState.value.paymentSplits[0].amount = amount;
 });
 
+watch(activePaymentRequest, (request) => {
+  if (request?.status === "SELECTED") {
+    applyCustomerSelectionToPaymentModal(request);
+  }
+});
+
 onMounted(() => {
   subscribeTableList();
   subscribeOrderSheets();
   subscribeOrders();
   subscribeCategories();
   subscribeProducts();
+  subscribePayDisplayRequests();
   loadPaymentPointRules();
 });
 
@@ -5018,6 +5314,7 @@ onUnmounted(() => {
   if (unsubscribeOrders) unsubscribeOrders();
   if (unsubscribeCategories) unsubscribeCategories();
   if (unsubscribeProducts) unsubscribeProducts();
+  if (unsubscribePayDisplayRequests) unsubscribePayDisplayRequests();
 });
 </script>
 
@@ -6914,5 +7211,58 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.pay-pairing-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 14px;
+  border: 1px solid rgba(212, 175, 106, 0.45);
+  border-radius: 12px;
+  background: rgba(212, 175, 106, 0.1);
+}
+
+.pay-pairing-code {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  color: #f1d18f;
+}
+
+.pay-pairing-error {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #fecaca;
+}
+
+.pay-display-selection {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.pay-display-selection-line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.68);
+
+  strong {
+    font-size: 13px;
+    text-align: right;
+    color: #fff;
+    overflow-wrap: anywhere;
+  }
 }
 </style>

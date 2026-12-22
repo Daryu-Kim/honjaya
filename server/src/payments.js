@@ -759,6 +759,77 @@ export async function recordPayment({
       closed = true;
     }
 
+    // 손님 결제 태블릿(P24): 같은 주문서에 진행 중인 요청이 있으면 함께 마감합니다.
+    if (closed) {
+      const { rows: completedRequests } = await client.query(
+        `update public.payment_requests
+            set status = 'COMPLETED',
+                completed_at = now(),
+                updated_at = now(),
+                confirmed_by_id = $2,
+                confirmed_by_name = $3,
+                payment_id = $4
+          where order_sheet_id = $1
+            and status in ('SENT', 'SELECTED')
+          returning *`,
+        [
+          safeId,
+          employee?.id ? String(employee.id) : "",
+          employee?.name || employee?.loginId || "",
+          insertedPaymentIds[0] || null,
+        ]
+      );
+
+      if (completedRequests.length > 0) {
+        const { rows: settingsRows } = await client.query(
+          `select business_name, business_owner_name, business_registration_no,
+                  business_address, business_phone
+             from public.staff_contract_settings
+            where id = true`
+        );
+        const settings = settingsRows[0] || {};
+        const businessSnapshot = {
+          businessName: settings.business_name || "혼자야",
+          businessOwnerName: settings.business_owner_name || "",
+          businessRegistrationNo: settings.business_registration_no || "",
+          businessAddress: settings.business_address || "",
+          businessPhone: settings.business_phone || "",
+        };
+
+        for (const requestRow of completedRequests) {
+          const cashReceiptRequested = requestRow.cash_receipt_requested === true;
+
+          await client.query(
+            `insert into public.payment_receipts
+               (payment_request_id, order_sheet_id, payment_id, receipt_requested,
+                cash_receipt_requested, cash_receipt_type, cash_receipt_number,
+                cash_receipt_status, business_snapshot)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)`,
+            [
+              requestRow.id,
+              safeId,
+              insertedPaymentIds[0] || null,
+              requestRow.receipt_requested === true,
+              cashReceiptRequested,
+              requestRow.cash_receipt_type || "",
+              requestRow.cash_receipt_number || "",
+              cashReceiptRequested ? "REQUESTED" : "NONE",
+              JSON.stringify(businessSnapshot),
+            ]
+          );
+        }
+      }
+    } else {
+      // 일부만 결제된 경우: 남은 금액이 바뀌었으니 손님 태블릿 요청은 취소합니다.
+      await client.query(
+        `update public.payment_requests
+            set status = 'CANCELED', canceled_at = now(), updated_at = now()
+          where order_sheet_id = $1
+            and status in ('SENT', 'SELECTED')`,
+        [safeId]
+      );
+    }
+
     await client.query("commit");
 
     if (closed) {

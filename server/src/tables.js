@@ -18,6 +18,10 @@ export const EVENT_TABLES = [
   "quests",
   "quest_claims",
   "quest_link_opens",
+  "pay_devices",
+  "payment_requests",
+  "payment_receipts",
+  "print_jobs",
 ];
 
 export function tableMeta(name) {

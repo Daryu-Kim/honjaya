@@ -1,0 +1,135 @@
+-- P24 · 손님 결제 태블릿(카운터 손님용 화면) 스키마.
+--
+--   * 직원 태블릿이 계산서(payment_requests)를 보내면 손님 태블릿에서
+--     결제 수단·영수증·현금영수증 정보를 고르고, 직원이 결제를 확정합니다.
+--   * 손님 태블릿은 6자리 연결 코드로 1회 페어링하고, 이후 기기 쿠키(hj_pay)로 인증합니다.
+--   * 결제 자체는 기존 payments 원장(recordPayment)이 처리하고, 여기서는 선택 정보와
+--     영수증/출력 작업만 기록합니다. (실제 영수증 출력·현금영수증 발급은 2·3단계)
+--   * 이 파일은 server/scripts/apply-schema.mjs 의 schemaFiles() 에 반드시 등록해야 합니다.
+--   * events.sql 이 먼저 실행되므로 SSE 변경 알림 트리거는 여기서 직접 답니다.
+
+-- ── 페어링된 손님 태블릿 ─────────────────────────────────────────────────────
+create table if not exists public.pay_devices (
+  id           uuid primary key default gen_random_uuid(),
+  label        text not null default '손님 태블릿',
+  token_hash   text not null unique,
+  user_agent   text not null default '',
+  paired_by    text not null default '',
+  paired_by_id text not null default '',
+  paired_at    timestamptz not null default now(),
+  last_seen_at timestamptz,
+  revoked_at   timestamptz
+);
+
+-- ── 1회용 연결 코드(직원이 발급, 5분 유효) ───────────────────────────────────
+create table if not exists public.pay_pairing_codes (
+  code_hash     text primary key,
+  expires_at    timestamptz not null,
+  used_at       timestamptz,
+  created_by    text not null default '',
+  created_by_id text not null default '',
+  created_at    timestamptz not null default now()
+);
+
+-- ── 손님 태블릿으로 보낸 계산서 요청 ─────────────────────────────────────────
+create table if not exists public.payment_requests (
+  id                     uuid primary key default gen_random_uuid(),
+  order_sheet_id         text not null,
+  table_number           text not null default '',
+  display_name           text not null default '',
+  status                 text not null default 'SENT'
+                           check (status in ('SENT', 'SELECTED', 'COMPLETED', 'CANCELED', 'EXPIRED')),
+  -- 발송 시점의 결제 필요 금액과 손님 화면에 보여줄 주문 스냅샷(jsonb).
+  amount                 integer not null default 0,
+  snapshot               jsonb not null default '{}'::jsonb,
+  -- 손님이 고른 결제 수단([{ method, amount }]). 금액은 서버가 계산해 채웁니다.
+  selected_methods       jsonb not null default '[]'::jsonb,
+  receipt_requested      boolean not null default false,
+  cash_receipt_requested boolean not null default false,
+  cash_receipt_type      text not null default '' check (cash_receipt_type in ('', 'PHONE', 'BIZ')),
+  cash_receipt_number    text not null default '',
+  customer_note          text not null default '',
+  device_id              uuid references public.pay_devices (id) on delete set null,
+  sent_by_id             text not null default '',
+  sent_by_name           text not null default '',
+  confirmed_by_id        text not null default '',
+  confirmed_by_name      text not null default '',
+  payment_id             text,
+  expires_at             timestamptz not null default (now() + interval '10 minutes'),
+  created_at             timestamptz not null default now(),
+  updated_at             timestamptz not null default now(),
+  selected_at            timestamptz,
+  completed_at           timestamptz,
+  canceled_at            timestamptz
+);
+
+-- 주문서 하나에 진행 중인 계산서 요청은 1개만.
+create unique index if not exists payment_requests_active_sheet_idx
+  on public.payment_requests (order_sheet_id)
+  where status in ('SENT', 'SELECTED');
+
+create index if not exists payment_requests_status_created_idx
+  on public.payment_requests (status, created_at);
+
+-- ── 결제 건별 영수증·현금영수증 기록 ─────────────────────────────────────────
+-- 1단계에서는 손님이 고른 영수증 옵션을 저장만 합니다.
+-- 2단계에서 print_jobs(영수증 출력), 3단계에서 현금영수증 발급 결과를 이 행에 채웁니다.
+create table if not exists public.payment_receipts (
+  id                       uuid primary key default gen_random_uuid(),
+  payment_request_id       uuid references public.payment_requests (id) on delete set null,
+  order_sheet_id           text not null default '',
+  payment_id               text,
+  receipt_requested        boolean not null default false,
+  cash_receipt_requested   boolean not null default false,
+  cash_receipt_type        text not null default '' check (cash_receipt_type in ('', 'PHONE', 'BIZ')),
+  cash_receipt_number      text not null default '',
+  cash_receipt_status      text not null default 'NONE'
+                             check (cash_receipt_status in ('NONE', 'REQUESTED', 'ISSUED', 'FAILED')),
+  cash_receipt_provider    text not null default '',
+  cash_receipt_approval_no text not null default '',
+  cash_receipt_error       text not null default '',
+  cash_receipt_issued_at   timestamptz,
+  -- 영수증에 찍을 사업자 정보 스냅샷(계약 설정에서 읽어 둡니다).
+  business_snapshot        jsonb not null default '{}'::jsonb,
+  created_at               timestamptz not null default now(),
+  updated_at               timestamptz not null default now()
+);
+
+create index if not exists payment_receipts_sheet_idx
+  on public.payment_receipts (order_sheet_id, created_at desc);
+
+-- ── 영수증 출력 대기열(2단계에서 매장 노트북의 출력 에이전트가 소비) ─────────
+create table if not exists public.print_jobs (
+  id                 uuid primary key default gen_random_uuid(),
+  payment_receipt_id uuid references public.payment_receipts (id) on delete cascade,
+  order_sheet_id     text not null default '',
+  kind               text not null default 'RECEIPT',
+  status             text not null default 'PENDING'
+                       check (status in ('PENDING', 'PRINTING', 'PRINTED', 'FAILED', 'CANCELED')),
+  payload            jsonb not null default '{}'::jsonb,
+  attempts           integer not null default 0,
+  last_error         text not null default '',
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now(),
+  printed_at         timestamptz
+);
+
+create index if not exists print_jobs_status_created_idx
+  on public.print_jobs (status, created_at);
+
+-- ── SSE 변경 알림 트리거 ────────────────────────────────────────────────────
+-- events.sql 은 기본 8개 표에만 트리거를 답니다. 결제 태블릿 표는 여기서 직접 답니다.
+do $$
+declare
+  target text;
+begin
+  foreach target in array array['pay_devices', 'payment_requests', 'payment_receipts', 'print_jobs']
+  loop
+    execute format('drop trigger if exists honjaya_notify_change on public.%I', target);
+    execute format(
+      'create trigger honjaya_notify_change after insert or update or delete on public.%I for each row execute function public.honjaya_notify_change()',
+      target
+    );
+  end loop;
+end;
+$$;

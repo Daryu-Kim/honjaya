@@ -1,0 +1,69 @@
+// P24 — 손님 결제 태블릿 API 호출 도우미.
+//
+// 직원 화면(태블릿·관리자)은 직원 세션 쿠키를, 손님 태블릿은 기기 쿠키(hj_pay)를
+// apiRequest 가 credentials: "include" 로 자동 전송합니다.
+import { apiGet, apiPost } from "@/lib/api";
+
+export const PAY_DISPLAY_CASH_RECEIPT_TYPES = [
+  { value: "PHONE", label: "휴대폰 번호" },
+  { value: "BIZ", label: "사업자등록번호" },
+];
+
+export function getPayDisplayCashReceiptTypeLabel(type) {
+  const normalized = String(type || "")
+    .trim()
+    .toUpperCase();
+  return (
+    PAY_DISPLAY_CASH_RECEIPT_TYPES.find((item) => item.value === normalized)
+      ?.label || ""
+  );
+}
+
+export async function pairPayDisplayDevice({ code, label = "" } = {}) {
+  const data = await apiPost("/api/pay-display/pair", { code, label });
+  return data?.device || null;
+}
+
+export function fetchPayDisplayState() {
+  return apiGet("/api/pay-display/me");
+}
+
+export async function submitPayDisplaySelection(payload = {}) {
+  const data = await apiPost("/api/pay-display/me/selection", payload);
+  return data?.request || null;
+}
+
+export async function fetchPayDisplayRequests() {
+  const data = await apiGet("/api/pay-display/requests");
+  return Array.isArray(data?.requests) ? data.requests : [];
+}
+
+export async function sendPayDisplayRequest(orderSheetId) {
+  const data = await apiPost("/api/pay-display/requests", { orderSheetId });
+  return data?.request || null;
+}
+
+export async function cancelPayDisplayRequest(requestId) {
+  const data = await apiPost(
+    `/api/pay-display/requests/${encodeURIComponent(requestId)}/cancel`,
+    {}
+  );
+  return data?.request || null;
+}
+
+export async function createPayDisplayPairingCode() {
+  const data = await apiPost("/api/pay-display/pairing-codes", {});
+  return { code: String(data?.code || ""), expiresAt: data?.expiresAt || null };
+}
+
+export async function fetchPayDisplayDevices() {
+  const data = await apiGet("/api/pay-display/devices");
+  return Array.isArray(data?.devices) ? data.devices : [];
+}
+
+export async function revokePayDisplayDevice(deviceId) {
+  return apiPost(
+    `/api/pay-display/devices/${encodeURIComponent(deviceId)}/revoke`,
+    {}
+  );
+}

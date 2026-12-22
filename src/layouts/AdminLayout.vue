@@ -323,6 +323,13 @@ const menuList = [
     permission: "table.view",
   },
   {
+    to: "/admin/pay-display",
+    label: "손님 태블릿",
+    description: "결제 태블릿 연결·관리",
+    matchStartsWith: "/admin/pay-display",
+    permission: "payment.view",
+  },
+  {
     to: "/admin/employees",
     label: "직원 관리",
     description: "계정·권한 직접 설정",

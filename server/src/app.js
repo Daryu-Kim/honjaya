@@ -16,6 +16,7 @@ import { registerDiscordRoutes } from "./routes/api/discord.js";
 import { registerGuestRoutes } from "./routes/api/guest.js";
 import { registerGiftRoutes } from "./routes/api/gifts.js";
 import { registerMarketingRoutes } from "./routes/api/marketing.js";
+import { registerPayDisplayRoutes } from "./routes/api/payDisplay.js";
 import { registerPaymentRoutes } from "./routes/api/payments.js";
 import { registerPointRoutes } from "./routes/api/points.js";
 import { registerPrepaidRoutes } from "./routes/api/prepaid.js";
@@ -212,6 +213,7 @@ export async function buildApp(options = {}) {
       "/api/staff/login",
       "/api/admin/employees",
       "/api/payments",
+      "/api/pay-display",
       "/api/points",
       "/api/prepaid",
       "/api/gifts",
@@ -235,6 +237,7 @@ export async function buildApp(options = {}) {
   registerStaffAuthRoutes(app);
   registerAdminRoutes(app);
   registerPaymentRoutes(app);
+  registerPayDisplayRoutes(app);
   registerPointRoutes(app);
   registerPrepaidRoutes(app);
   registerGiftRoutes(app);
