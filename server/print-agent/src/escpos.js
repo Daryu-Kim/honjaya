@@ -31,12 +31,13 @@ const BOLD_FONT_CANDIDATES = [
   "C:\\Windows\\Fonts\\NanumGothicBold.ttf",
 ];
 
-const PADDING_X = 14;
-const PADDING_TOP = 16;
-const PADDING_BOTTOM = 24;
+// 512dots(72mm) 기준 좌우 24dots(약 3.4mm) 여백. 203dpi(576dots)에서도 여유 있게 들어갑니다.
+const PADDING_X = 24;
+const PADDING_TOP = 20;
+const PADDING_BOTTOM = 36;
 const MIN_FONT_PX = 12;
-// 이 밝기보다 어두운 픽셀을 검정(1)으로 찍습니다. 회색조 안티앨리어싱을 살리기 위한 값입니다.
-const DARK_THRESHOLD = 160;
+// 이 밝기보다 어두운 픽셀을 검정(1)으로 찍습니다. 열전사지에서 가늘게 보이지 않도록 약간 넉넉히 잡습니다.
+const DARK_THRESHOLD = 180;
 
 let fontState = null;
 let logoLoadPromise = null;
@@ -203,13 +204,13 @@ function buildLayout(ops, widthDots, logoImage = null) {
           width,
           height,
         });
-        y += height + 12;
+        y += height + 16;
         break;
       }
 
       case "title": {
-        const px = 34;
-        const lineHeight = Math.round(px * 1.35);
+        const px = 36;
+        const lineHeight = Math.round(px * 1.32);
         const lines = wrapText(ctx, op.text, contentWidth, px, true);
 
         for (const line of lines) {
@@ -217,14 +218,14 @@ function buildLayout(ops, widthDots, logoImage = null) {
           y += lineHeight;
         }
 
-        y += 6;
+        y += 8;
         break;
       }
 
       case "center": {
-        const px = Math.max(MIN_FONT_PX, Number(op.size) || 19);
+        const px = Math.max(MIN_FONT_PX, Number(op.size) || 20);
         const bold = Boolean(op.bold);
-        const lineHeight = Math.round(px * 1.4);
+        const lineHeight = Math.round(px * 1.42);
         const lines = wrapText(ctx, op.text, contentWidth, px, bold);
 
         for (const line of lines) {
@@ -232,13 +233,13 @@ function buildLayout(ops, widthDots, logoImage = null) {
           y += lineHeight;
         }
 
-        y += 2;
+        y += 3;
         break;
       }
 
       case "footer": {
-        pushText({ text: op.text, x: widthDots / 2, y: y + 2, px: 20, bold: false, align: "center" });
-        y += 32;
+        pushText({ text: op.text, x: widthDots / 2, y: y + 4, px: 21, bold: false, align: "center" });
+        y += 36;
         break;
       }
 
@@ -258,11 +259,19 @@ function buildLayout(ops, widthDots, logoImage = null) {
 
       case "note": {
         const px = 21;
-        const lineHeight = 30;
-        const lines = wrapText(ctx, op.text, contentWidth - 6, px, false);
+        const lineHeight = 31;
+        const centered = op.align === "center";
+        const lines = wrapText(ctx, op.text, contentWidth, px, false);
 
         for (const line of lines) {
-          pushText({ text: line, x: PADDING_X + 3, y, px, bold: false, align: "left" });
+          pushText({
+            text: line,
+            x: centered ? widthDots / 2 : PADDING_X,
+            y,
+            px,
+            bold: false,
+            align: centered ? "center" : "left",
+          });
           y += lineHeight;
         }
 
@@ -291,23 +300,23 @@ function buildLayout(ops, widthDots, logoImage = null) {
 
         for (const option of op.options || []) {
           const optionPx = 20;
-          const optionLineHeight = 27;
-          const optionLines = wrapText(ctx, `· ${option}`, contentWidth - 14, optionPx, false);
+          const optionLineHeight = 28;
+          const optionLines = wrapText(ctx, `· ${option}`, contentWidth - 16, optionPx, false);
 
           for (const line of optionLines) {
-            pushText({ text: line, x: PADDING_X + 14, y, px: optionPx, bold: false, align: "left" });
+            pushText({ text: line, x: PADDING_X + 16, y, px: optionPx, bold: false, align: "left" });
             y += optionLineHeight;
           }
         }
 
-        y += 6;
+        y += 8;
         break;
       }
 
       case "divider": {
-        y += 8;
-        commands.push({ type: "dash", y: y, height: 2 });
-        y += 14;
+        y += 10;
+        commands.push({ type: "dash", y: y, height: 3 });
+        y += 16;
         break;
       }
 
@@ -346,8 +355,8 @@ function drawLayout(commands, widthDots, height) {
     if (command.type === "dash") {
       const right = widthDots - PADDING_X;
 
-      for (let x = PADDING_X; x < right; x += 8) {
-        ctx.fillRect(x, command.y, Math.min(4, right - x), command.height);
+      for (let x = PADDING_X; x < right; x += 13) {
+        ctx.fillRect(x, command.y, Math.min(8, right - x), command.height);
       }
 
       continue;
@@ -398,7 +407,8 @@ function rasterizeCanvas(canvas) {
 
 export function buildEscPos(raster, { cut = "partial", chunkRows = 1024 } = {}) {
   const { bitmap, bytesPerRow, height } = raster;
-  const parts = [Buffer.from([0x1b, 0x40])]; // ESC @ 초기화
+  // ESC @ 초기화 + GS L 0 0 으로 왼쪽 여백을 0으로 명시합니다.
+  const parts = [Buffer.from([0x1b, 0x40]), Buffer.from([0x1d, 0x4c, 0x00, 0x00])];
 
   // 프린터 래스터 버퍼 한계를 넘지 않도록 1024줄씩 나눠 보냅니다.
   for (let offset = 0; offset < height; offset += chunkRows) {

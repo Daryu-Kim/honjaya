@@ -68,12 +68,14 @@ export const config = {
   device: String(process.env.PRINT_DEVICE || "/dev/usb/lp0").trim(),
   // 지정하면 장치 파일 대신 셸 명령으로 ESC/POS 바이트를 stdin 에 넘깁니다(테스트용).
   command: String(process.env.PRINT_COMMAND || "").trim(),
-  widthDots: toInt(process.env.PRINT_WIDTH_DOTS, 576, 256, 832),
+  // Bixolon SRP-330II 는 180dpi(7 dots/mm) · 최대 인쇄 폭 72mm → 512dots.
+  // 203dpi(8 dots/mm) 프린터라면 PRINT_WIDTH_DOTS=576 으로 지정합니다.
+  widthDots: toInt(process.env.PRINT_WIDTH_DOTS, 512, 256, 832),
   cut: toCutMode(process.env.PRINT_CUT),
   pollMs: toInt(process.env.PRINT_POLL_MS, 2500, 300, 60000),
   fontPath: String(process.env.PRINT_FONT_PATH || "").trim(),
   fontBoldPath: String(process.env.PRINT_FONT_BOLD_PATH || "").trim(),
   logoPath: String(process.env.PRINT_LOGO_PATH || resolve(agentRoot, "assets", "logo.png")).trim(),
-  // 3인치(79mm) 용지(576dots) 기준 기본 300dots. 로고 원본이 300px 이라 1:1 출력 시 가장 선명합니다.
-  logoWidthDots: toInt(process.env.PRINT_LOGO_WIDTH_DOTS, 300, 96, 560),
+  // 3인치(79mm) 512dots 기준 기본 260dots(약 37.1mm). 로고가 너무 크면 여백이 사라집니다.
+  logoWidthDots: toInt(process.env.PRINT_LOGO_WIDTH_DOTS, 260, 96, 512),
 };

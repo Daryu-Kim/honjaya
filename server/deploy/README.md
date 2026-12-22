@@ -875,7 +875,7 @@ docker compose logs -f print-agent
 
 - `print-agent` 는 `profiles: ["print"]` 라서 자동 배포(`docker compose up -d --build`)가 **건드리지 않습니다.** print-agent 코드가 바뀌면 위 마지막 명령을 직접 실행하세요.
 - 관리자 페이지(결제 태블릿) → **영수증 출력** → **테스트 출력** 으로 연결을 확인합니다.
-- 글자가 잘리면 `.env` 의 `PRINT_WIDTH_DOTS=512` 로 낮춥니다.
+- SRP-330II(180dpi·72mm)는 `PRINT_WIDTH_DOTS=512` 가 기본입니다. 203dpi 프린터만 `576` 으로 올립니다. (`.env` 에 576이 남아 있으면 512로 수정)
 
 ---
 

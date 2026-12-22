@@ -86,17 +86,17 @@ function buildTestOps(payload) {
 
   buildStoreHeader(payload.store || {}, ops);
   ops.push({ type: "divider" });
-  ops.push({ type: "center", text: "영수증 테스트 출력", size: 26, bold: true });
-  ops.push({ type: "space", size: 8 });
+  ops.push({ type: "center", text: "영수증 테스트 출력", size: 28, bold: true });
+  ops.push({ type: "space", size: 10 });
 
   const printedAt = formatDateTime(payload.printedAt);
 
   if (printedAt) {
     ops.push({ type: "center", text: `일시 ${printedAt}` });
+    ops.push({ type: "space", size: 8 });
   }
 
-  ops.push({ type: "space", size: 6 });
-  ops.push({ type: "note", text: "프린터가 정상적으로 연결되었습니다." });
+  ops.push({ type: "note", text: "프린터가 정상적으로 연결되었습니다.", align: "center" });
   ops.push({ type: "divider" });
   ops.push({ type: "footer", text: "감사합니다" });
 
@@ -108,7 +108,8 @@ function buildOrderReceiptOps(payload) {
   const totals = payload.totals || {};
 
   buildStoreHeader(payload.store || {}, ops);
-  ops.push({ type: "center", text: "영수증", size: 26, bold: true });
+  ops.push({ type: "space", size: 8 });
+  ops.push({ type: "center", text: "영수증", size: 28, bold: true });
   ops.push({ type: "space", size: 4 });
   ops.push({ type: "divider" });
 
@@ -117,17 +118,17 @@ function buildOrderReceiptOps(payload) {
   const receiptNo = text(payload.receiptNo, 20);
 
   if (tableLabel) {
-    ops.push({ type: "kv", label: "테이블", value: tableLabel });
+    ops.push({ type: "kv", label: "테이블", value: tableLabel, size: 24, bold: true });
   }
 
   if (receiptNo) {
-    ops.push({ type: "kv", label: "영수증번호", value: receiptNo });
+    ops.push({ type: "kv", label: "영수증번호", value: receiptNo, size: 22 });
   }
 
   const paidAt = formatDateTime(payload.paidAt);
 
   if (paidAt) {
-    ops.push({ type: "kv", label: "결제일시", value: paidAt });
+    ops.push({ type: "kv", label: "결제일시", value: paidAt, size: 22 });
   }
 
   ops.push({ type: "divider" });
@@ -135,7 +136,7 @@ function buildOrderReceiptOps(payload) {
   const items = Array.isArray(payload.items) ? payload.items : [];
 
   if (items.length === 0) {
-    ops.push({ type: "center", text: "주문 내역이 없습니다." });
+    ops.push({ type: "center", text: "주문 내역이 없습니다.", size: 22 });
   } else {
     for (const item of items) {
       ops.push({
@@ -157,24 +158,29 @@ function buildOrderReceiptOps(payload) {
   const pointsUsed = amountNumber(totals.pointsUsed);
   const totalAmount = amountNumber(totals.totalAmount);
 
-  ops.push({ type: "kv", label: "주문금액", value: formatMoney(originalAmount || totalAmount) });
+  ops.push({ type: "kv", label: "주문금액", value: formatMoney(originalAmount || totalAmount), size: 23 });
 
   if (discountTotal > 0) {
-    ops.push({ type: "kv", label: "할인", value: `-${formatMoney(discountTotal)}` });
+    ops.push({ type: "kv", label: "할인", value: `-${formatMoney(discountTotal)}`, size: 22 });
   }
 
   if (pointsUsed > 0) {
-    ops.push({ type: "kv", label: "포인트 사용", value: `-${formatMoney(pointsUsed)}` });
+    ops.push({ type: "kv", label: "포인트 사용", value: `-${formatMoney(pointsUsed)}`, size: 22 });
   }
 
+  ops.push({ type: "space", size: 4 });
   ops.push({ type: "kv", label: "결제금액", value: formatMoney(totalAmount), size: 28, bold: true });
 
   const payments = Array.isArray(payload.payments) ? payload.payments : [];
 
   if (payments.length > 0) {
-    ops.push({ type: "space", size: 6 });
+    ops.push({ type: "space", size: 10 });
 
-    for (const payment of payments) {
+    payments.forEach((payment, index) => {
+      if (index > 0) {
+        ops.push({ type: "space", size: 4 });
+      }
+
       const methodLabel = text(payment?.methodLabel, 40) || "결제";
 
       ops.push({
@@ -187,9 +193,9 @@ function buildOrderReceiptOps(payload) {
       const approvalNo = text(payment?.approvalNo, 40);
 
       if (approvalNo) {
-        ops.push({ type: "kv", label: "승인번호", value: approvalNo, size: 21 });
+        ops.push({ type: "kv", label: "승인번호", value: approvalNo, size: 20 });
       }
-    }
+    });
   }
 
   const cashReceipt = payload.cashReceipt || {};
@@ -230,11 +236,15 @@ function buildOrderReceiptOps(payload) {
   }
 
   ops.push({ type: "divider" });
-  ops.push({ type: "center", text: "네이버 영수증 리뷰", size: 23, bold: true });
+  ops.push({ type: "space", size: 4 });
+  ops.push({ type: "center", text: "네이버 영수증 리뷰", size: 24, bold: true });
+  ops.push({ type: "space", size: 2 });
   ops.push({
     type: "note",
     text: "네이버 지도·플레이스에서 영수증을 인증하고 리뷰를 남겨주세요.",
+    align: "center",
   });
+  ops.push({ type: "space", size: 4 });
   ops.push({ type: "divider" });
   ops.push({ type: "footer", text: "감사합니다" });
 

@@ -54,9 +54,9 @@
    로그에 아래처럼 나오면 정상입니다.
 
    ```
-   [print-agent] 시작: API=http://api:3000, 출력=/dev/usb/lp0, 폭=576dots, 절단=partial, 주기=2500ms
+   [print-agent] 시작: API=http://api:3000, 출력=/dev/usb/lp0, 폭=512dots, 절단=partial, 주기=2500ms
    [print-agent] 한글 글꼴 준비 완료: /usr/share/fonts/truetype/nanum/NanumGothic.ttf / 굵게: .../NanumGothicBold.ttf
-   [print-agent] 로고 준비 완료: /app/assets/logo.png (300x403, 출력 폭 300dots)
+   [print-agent] 로고 준비 완료: /app/assets/logo.png (300x403, 출력 폭 260dots)
    ```
 
 6. 관리자 페이지 → **결제 태블릿**(`/admin/pay-display`) → **영수증 출력** → **테스트 출력** 버튼으로 한 장 찍어 봅니다.
@@ -78,9 +78,9 @@
 | `PRINT_AGENT_API_KEY` | `${ANON_KEY}` | api 의 `apikey` 헤더 인증 값 |
 | `PRINT_AGENT_TOKEN` | `${PRINT_AGENT_TOKEN}` | 에이전트 인증 토큰(필수) |
 | `PRINT_DEVICE` | `/dev/usb/lp0` | USB 프린터 장치 경로 |
-| `PRINT_WIDTH_DOTS` | `576` | 가로 도트 수(3인치 79mm 기본). 글자가 잘리면 `512` 로 낮춰 보세요 |
+| `PRINT_WIDTH_DOTS` | `512` | 가로 도트 수. SRP-330II(180dpi·72mm)는 `512`, 203dpi 프린터는 `576` |
 | `PRINT_LOGO_PATH` | `/app/assets/logo.png` | 영수증 상단 로고 이미지 경로(비우면 로고 없이 출력) |
-| `PRINT_LOGO_WIDTH_DOTS` | `300` | 로고 출력 가로 폭(도트, 96~560). 300이면 약 37.5mm |
+| `PRINT_LOGO_WIDTH_DOTS` | `260` | 로고 출력 가로 폭(도트, 96~512). 260이면 약 37.1mm(180dpi 기준) |
 | `PRINT_CUT` | `partial` | 용지 절단: `partial`(부분) / `full`(전체) / `none`(안 함) |
 | `PRINT_POLL_MS` | `2500` | 대기 작업 확인 주기(ms) |
 | `PRINT_COMMAND` | (비움) | 지정하면 장치 대신 셸 명령의 stdin 으로 ESC/POS 바이트를 넘깁니다(로컬 테스트용) |
@@ -93,7 +93,7 @@
 | --- | --- |
 | 로그에 `api 요청 실패: ... 401` / `503` | api 와 print-agent 의 `PRINT_AGENT_TOKEN` 이 같은지 확인 후 둘 다 재시작 |
 | `프린터 장치(/dev/usb/lp0)를 열지 못했어요` | USB 연결, `ls -l /dev/usb/lp0`, `modprobe usblp`, `ipp-usb` 종료 여부 |
-| 글자가 좌우로 잘림 | `.env` 의 `PRINT_WIDTH_DOTS=512` 후 print-agent 재시작 |
+| 글자가 한쪽으로 치우치거나 잘림 | 프린터 해상도 확인 후 `.env` 의 `PRINT_WIDTH_DOTS` 를 맞춘 뒤 print-agent 재시작 (SRP-330II 180dpi = `512`, 203dpi = `576`) |
 | 로고가 인쇄되지 않음 | `assets/logo.png` 포함 여부와 `PRINT_LOGO_PATH` 확인 후 이미지 재빌드 |
 | 출력이 되는데 한글이 네모(□)로 나옴 | 이미지 재빌드(`docker compose --profile print build --no-cache print-agent`) 후 재시작 |
 | 프린터가 용지를 자르지 않음 | `PRINT_CUT=full` 또는 `none` 으로 바꿔 확인 |
