@@ -1253,16 +1253,6 @@
               <h4>손님 태블릿</h4>
               <div class="section-action-row">
                 <button
-                  type="button"
-                  class="quick-button"
-                  :disabled="payPairingState.loading"
-                  @click="createPayPairingCode"
-                >
-                  {{
-                    payPairingState.loading ? "코드 발급 중..." : "연결 코드"
-                  }}
-                </button>
-                <button
                   v-if="!activePaymentRequest"
                   type="button"
                   class="quick-button"
@@ -1294,16 +1284,6 @@
               </div>
             </div>
 
-            <div v-if="payPairingState.code" class="pay-pairing-box">
-              <p class="pay-pairing-code">{{ payPairingState.code }}</p>
-              <p class="modal-empty-text">
-                손님 태블릿 연결 화면에 5분 안에 입력하세요. (1회용)
-              </p>
-            </div>
-            <p v-if="payPairingState.error" class="pay-pairing-error">
-              {{ payPairingState.error }}
-            </p>
-
             <template v-if="activePaymentRequest">
               <p
                 v-if="activePaymentRequest.status === 'SENT'"
@@ -1316,8 +1296,30 @@
                   <span>손님 선택</span>
                   <strong>
                     {{ activePaymentRequestMethodLabel }} ·
-                    {{ formatPrice(activePaymentRequest.amount) }}원
+                    {{
+                      formatPrice(payDisplayMethodAmount(activePaymentRequest))
+                    }}원
                   </strong>
+                </p>
+                <p
+                  v-if="activePaymentRequest.customerPhone"
+                  class="pay-display-selection-line"
+                >
+                  <span>포인트 번호</span>
+                  <strong>{{
+                    formatPhoneInput(activePaymentRequest.customerPhone)
+                  }}</strong>
+                </p>
+                <p
+                  v-if="activePaymentRequest.pointsUsed > 0"
+                  class="pay-display-selection-line"
+                >
+                  <span>포인트 사용</span>
+                  <strong
+                    >-{{
+                      formatPrice(activePaymentRequest.pointsUsed)
+                    }}P</strong
+                  >
                 </p>
                 <p class="pay-display-selection-line">
                   <span>영수증</span>
@@ -1462,7 +1464,7 @@
                   type="button"
                   class="quick-button"
                   :disabled="paymentPointState.loading"
-                  @click="lookupPaymentCustomer"
+                  @click="lookupPaymentCustomer()"
                 >
                   {{ paymentPointState.loading ? "조회 중..." : "조회" }}
                 </button>
@@ -1477,7 +1479,7 @@
                 maxlength="13"
                 placeholder="고객 전화번호 (적립·사용)"
                 @input="onPaymentPhoneInput"
-                @keyup.enter="lookupPaymentCustomer"
+                @keyup.enter="lookupPaymentCustomer()"
               />
             </div>
 
@@ -2309,7 +2311,6 @@ import {
 } from "@/lib/quests.js";
 import {
   cancelPayDisplayRequest,
-  createPayDisplayPairingCode,
   fetchPayDisplayRequests,
   getPayDisplayCashReceiptTypeLabel,
   sendPayDisplayRequest,
@@ -2554,9 +2555,8 @@ let unsubscribeOrders = null;
 let unsubscribeCategories = null;
 let unsubscribeProducts = null;
 
-// 손님 결제 태블릿(P24) — 계산서 요청 목록과 연결 코드 상태.
+// 손님 결제 태블릿(P24) — 계산서 요청 목록.
 const payDisplayRequests = ref([]);
-const payPairingState = ref({ loading: false, code: "", error: "" });
 const payDisplayRequestBusy = ref(false);
 let payDisplayAppliedRequestId = "";
 let seenPayDisplaySelectedIds = new Set();
@@ -3356,15 +3356,24 @@ function payDisplayCashReceiptText(request) {
   return `${typeLabel} ${request.cashReceiptNumber || ""}`.trim();
 }
 
-// 손님이 고른 결제 수단을 결제 모달의 결제 분할에 한 번만 반영합니다.
-function applyCustomerSelectionToPaymentModal(request) {
+function payDisplayMethodAmount(request) {
+  return Math.max(
+    0,
+    Number(request?.amount || 0) - Number(request?.pointsUsed || 0)
+  );
+}
+
+// 손님이 고른 결제 수단·포인트를 결제 모달에 한 번만 반영합니다.
+async function applyCustomerSelectionToPaymentModal(request) {
   if (!request || request.status !== "SELECTED") return;
   if (payDisplayAppliedRequestId === request.id) return;
 
   const modal = paymentModalState.value;
 
   if (!modal.isOpen) return;
-  if (String(modal.orderSheetId || "") !== String(request.orderSheetId || "")) {
+  const modalOrderSheetId = String(modal.orderSheetId || "");
+
+  if (modalOrderSheetId !== String(request.orderSheetId || "")) {
     return;
   }
 
@@ -3375,9 +3384,38 @@ function applyCustomerSelectionToPaymentModal(request) {
     return;
   }
 
+  payDisplayAppliedRequestId = request.id;
+
+  const requestedPhone = normalizePhoneNumber(request.customerPhone || "");
+  const requestedPoints = Math.max(
+    0,
+    Math.floor(Number(request.pointsUsed || 0))
+  );
+
+  if (requestedPhone) {
+    paymentModalState.value.customerPhone = formatPhoneInput(requestedPhone);
+  }
+
+  if (requestedPhone && requestedPhone.length >= 10) {
+    const lookedUp = await lookupPaymentCustomer({ silent: true });
+
+    if (
+      !paymentModalState.value.isOpen ||
+      String(paymentModalState.value.orderSheetId || "") !== modalOrderSheetId
+    ) {
+      return;
+    }
+
+    if (lookedUp && requestedPoints > 0) {
+      paymentPointInput.value = Math.min(
+        requestedPoints,
+        paymentMaxUsablePoints.value
+      );
+    }
+  }
+
   if (paymentDueAmount.value <= 0) return;
 
-  payDisplayAppliedRequestId = request.id;
   paymentModalState.value.paymentSplits = [
     createPaymentSplit(method, paymentDueAmount.value),
   ];
@@ -3749,12 +3787,13 @@ function onPaymentPhoneInput(event) {
   }
 }
 
-async function lookupPaymentCustomer() {
+async function lookupPaymentCustomer(options = {}) {
+  const silent = options?.silent === true;
   const phone = normalizePhoneNumber(paymentModalState.value.customerPhone);
 
   if (phone.length < 10) {
-    alert("고객 전화번호를 정확히 입력해 주세요.");
-    return;
+    if (!silent) alert("고객 전화번호를 정확히 입력해 주세요.");
+    return false;
   }
 
   paymentPointState.value = { ...paymentPointState.value, loading: true };
@@ -3799,12 +3838,14 @@ async function lookupPaymentCustomer() {
 
     paymentModalState.value.customerName = paymentPointState.value.name;
     paymentPointInput.value = 0;
+    return true;
   } catch (error) {
     console.error("포인트 조회 실패:", error);
     resetPaymentPointState();
     resetPaymentCouponState();
     resetPaymentPrepaidState();
-    alert(error?.message || "포인트를 조회하지 못했어요.");
+    if (!silent) alert(error?.message || "포인트를 조회하지 못했어요.");
+    return false;
   }
 }
 
@@ -4723,24 +4764,6 @@ function selectManualProduct(product) {
   addManualSimpleProduct(product);
 }
 
-async function createPayPairingCode() {
-  if (payPairingState.value.loading) return;
-
-  payPairingState.value = { loading: true, code: "", error: "" };
-
-  try {
-    const { code } = await createPayDisplayPairingCode();
-    payPairingState.value = { loading: false, code, error: "" };
-  } catch (error) {
-    console.error("손님 태블릿 연결 코드 발급 실패:", error);
-    payPairingState.value = {
-      loading: false,
-      code: "",
-      error: error?.message || "연결 코드를 발급하지 못했어요.",
-    };
-  }
-}
-
 async function sendBillToCustomerTablet() {
   if (payDisplayRequestBusy.value) return;
 
@@ -4838,7 +4861,6 @@ function closePaymentModal() {
   resetPaymentGiftState();
 
   payDisplayAppliedRequestId = "";
-  payPairingState.value = { loading: false, code: "", error: "" };
 
   paymentModalState.value = {
     isOpen: false,

@@ -5,15 +5,15 @@
         <span class="brand-name">혼자야</span>
         <span class="brand-sub">카운터 결제</span>
       </div>
-      <div class="device-chip" :class="{ online: isPairedDevice }">
+      <div class="device-chip online">
         <span class="device-dot" aria-hidden="true"></span>
-        <span>{{ isPairedDevice ? deviceLabel : "연결 안 됨" }}</span>
+        <span>손님 화면</span>
       </div>
     </header>
 
     <main class="pay-main">
       <p
-        v-if="syncError && phase !== 'unpaired' && phase !== 'offline'"
+        v-if="syncError && phase !== 'offline'"
         class="sync-banner"
         role="status"
       >
@@ -34,45 +34,6 @@
         <button type="button" class="primary-action" @click="retryBoot">
           다시 시도
         </button>
-      </section>
-
-      <!-- 기기 연결 -->
-      <section v-else-if="phase === 'unpaired'" class="panel pair-panel">
-        <p class="eyebrow">TABLET PAIRING</p>
-        <h1>손님 결제 태블릿 연결</h1>
-        <p class="panel-desc">
-          직원 태블릿의 결제 화면에서 <strong>연결 코드</strong>를 발급받아
-          아래에 입력해 주세요.
-        </p>
-
-        <form class="pair-form" @submit.prevent="pairDeviceByCode">
-          <input
-            :value="pairingCode"
-            class="code-input"
-            type="text"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            maxlength="6"
-            placeholder="6자리 코드"
-            aria-label="6자리 연결 코드"
-            :disabled="isPairing"
-            @input="onPairingCodeInput"
-          />
-          <button
-            type="submit"
-            class="primary-action"
-            :disabled="isPairing || pairingCode.length !== 6"
-          >
-            {{ isPairing ? "연결하는 중..." : "연결하기" }}
-          </button>
-        </form>
-
-        <p v-if="pairingError" class="error-text" role="alert">
-          {{ pairingError }}
-        </p>
-        <p class="panel-hint">
-          연결 코드는 직원이 발급한 뒤 5분 안에 입력해야 해요.
-        </p>
       </section>
 
       <!-- 대기 -->
@@ -140,13 +101,20 @@
               <dt>포인트 사용</dt>
               <dd>-{{ formatWon(snapshot.pointsUsed) }}</dd>
             </div>
+            <div
+              v-if="selectedPointsPreview > 0"
+              class="bill-total-row discount"
+            >
+              <dt>포인트 사용</dt>
+              <dd>-{{ formatWon(selectedPointsPreview) }}</dd>
+            </div>
             <div v-if="snapshot.paidAmount > 0" class="bill-total-row">
               <dt>이미 결제</dt>
               <dd>{{ formatWon(snapshot.paidAmount) }}</dd>
             </div>
             <div class="bill-total-row due">
               <dt>결제하실 금액</dt>
-              <dd>{{ formatWon(request.amount) }}</dd>
+              <dd>{{ formatWon(billPayableAmount) }}</dd>
             </div>
           </dl>
         </div>
@@ -168,6 +136,73 @@
                 {{ option.label }}
               </button>
             </div>
+          </div>
+
+          <div class="option-block">
+            <h2 class="option-title">
+              포인트
+              <span class="option-optional">선택</span>
+            </h2>
+            <div class="points-row">
+              <input
+                :value="customerPhone"
+                class="text-input"
+                type="tel"
+                inputmode="numeric"
+                maxlength="13"
+                placeholder="휴대폰 번호"
+                aria-label="포인트 휴대폰 번호"
+                @input="onCustomerPhoneInput"
+              />
+              <button
+                type="button"
+                class="lookup-button"
+                :disabled="
+                  isLookingUpPoints || normalizedCustomerPhone.length < 10
+                "
+                @click="lookupPoints"
+              >
+                {{ isLookingUpPoints ? "조회 중..." : "조회" }}
+              </button>
+            </div>
+            <p v-if="pointsError" class="error-text" role="alert">
+              {{ pointsError }}
+            </p>
+            <template v-if="pointsReadyForPhone">
+              <p class="panel-hint">
+                보유 {{ formatPointValue(pointsInfo.balance) }} · 사용 가능
+                {{ formatPointValue(pointsInfo.maxUsable) }}
+              </p>
+              <template v-if="pointsInfo.maxUsable > 0">
+                <div class="points-row">
+                  <input
+                    v-model.number="pointsUsedInput"
+                    class="text-input"
+                    type="number"
+                    min="0"
+                    :max="pointsInfo.maxUsable"
+                    :step="pointsInfo.rules.redeemStep"
+                    placeholder="0"
+                    aria-label="사용할 포인트"
+                  />
+                  <button
+                    type="button"
+                    class="lookup-button"
+                    @click="pointsUsedInput = pointsInfo.maxUsable"
+                  >
+                    최대
+                  </button>
+                </div>
+                <p class="panel-hint">
+                  1,000P 단위로 사용할 수 있어요. (결제 금액 3만원 이상)
+                </p>
+              </template>
+              <p v-else class="panel-hint">{{ pointsUnavailableReason }}</p>
+            </template>
+            <p v-else class="panel-hint">
+              휴대폰 번호를 입력하고 조회하면 보유 포인트를 사용할 수 있어요.
+              번호만 입력하면 결제 시 1%가 적립돼요.
+            </p>
           </div>
 
           <div class="option-block">
@@ -291,7 +326,15 @@
         <dl class="result-summary">
           <div>
             <dt>결제 금액</dt>
-            <dd>{{ formatWon(request.amount) }}</dd>
+            <dd>{{ formatWon(payableAmountOf(request)) }}</dd>
+          </div>
+          <div v-if="Number(request.pointsUsed || 0) > 0">
+            <dt>포인트 사용</dt>
+            <dd>-{{ formatPointValue(request.pointsUsed) }}</dd>
+          </div>
+          <div v-if="request.customerPhone">
+            <dt>포인트 번호</dt>
+            <dd>{{ formatPhoneInput(request.customerPhone) }}</dd>
           </div>
           <div>
             <dt>결제 수단</dt>
@@ -324,7 +367,15 @@
         <dl class="result-summary">
           <div>
             <dt>결제 금액</dt>
-            <dd>{{ formatWon(completedRequest.amount) }}</dd>
+            <dd>{{ formatWon(payableAmountOf(completedRequest)) }}</dd>
+          </div>
+          <div v-if="Number(completedRequest.pointsUsed || 0) > 0">
+            <dt>포인트 사용</dt>
+            <dd>-{{ formatPointValue(completedRequest.pointsUsed) }}</dd>
+          </div>
+          <div v-if="completedRequest.customerPhone">
+            <dt>포인트 번호</dt>
+            <dd>{{ formatPhoneInput(completedRequest.customerPhone) }}</dd>
           </div>
           <div>
             <dt>결제 수단</dt>
@@ -352,18 +403,23 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { ApiError } from "@/lib/api";
 import {
   PAYMENT_METHOD_OPTIONS as paymentMethodOptions,
   getPaymentMethodLabel,
 } from "@/lib/payments";
 import {
   PAY_DISPLAY_CASH_RECEIPT_TYPES as cashReceiptTypes,
+  fetchPayDisplayPoints,
   fetchPayDisplayState,
   getPayDisplayCashReceiptTypeLabel,
-  pairPayDisplayDevice,
   submitPayDisplaySelection,
 } from "@/lib/payDisplay";
+import {
+  DEFAULT_POINT_RULES,
+  formatPhoneInput,
+  formatPointValue,
+  normalizePhoneNumber,
+} from "@/lib/points";
 
 const POLL_INTERVAL_MS = 2500;
 const CASH_RECEIPT_PHONE_MAX = 11;
@@ -371,15 +427,10 @@ const CASH_RECEIPT_BIZ_MAX = 10;
 
 const isLoading = ref(true);
 const bootError = ref("");
-const device = ref(null);
 const request = ref(null);
 const completedRequest = ref(null);
 const dismissedCompletedId = ref("");
 const syncError = ref("");
-
-const pairingCode = ref("");
-const pairingError = ref("");
-const isPairing = ref(false);
 
 const selectedMethod = ref("");
 const receiptRequested = ref(true);
@@ -390,19 +441,28 @@ const customerNote = ref("");
 const submitError = ref("");
 const isSubmitting = ref(false);
 
+const customerPhone = ref("");
+const pointsUsedInput = ref(0);
+const isLookingUpPoints = ref(false);
+const pointsError = ref("");
+const pointsInfo = ref({
+  loaded: false,
+  phone: "",
+  balance: 0,
+  maxUsable: 0,
+  rules: { ...DEFAULT_POINT_RULES },
+});
+
 let loadedRequestId = "";
 let pollTimer = null;
 let pollInFlight = false;
 let isUnmounted = false;
+let hasLoadedState = false;
 let wakeLock = null;
-
-const isPairedDevice = computed(() => Boolean(device.value));
-
-const deviceLabel = computed(() => device.value?.label || "손님 태블릿");
 
 const phase = computed(() => {
   if (isLoading.value) return "loading";
-  if (!device.value) return bootError.value ? "offline" : "unpaired";
+  if (bootError.value && !request.value && !hasLoadedState) return "offline";
   if (request.value) {
     return request.value.status === "SELECTED" ? "submitted" : "bill";
   }
@@ -467,10 +527,135 @@ function cashReceiptSummary(item) {
   return `${label} ${item.cashReceiptNumber || ""}`.trim();
 }
 
-function isUnpairedError(error) {
-  return (
-    error instanceof ApiError && error.status === 401 && error.code === "HJ401"
-  );
+const normalizedCustomerPhone = computed(() =>
+  normalizePhoneNumber(customerPhone.value)
+);
+
+const pointsReadyForPhone = computed(
+  () =>
+    pointsInfo.value.loaded &&
+    pointsInfo.value.phone === normalizedCustomerPhone.value
+);
+
+const selectedPointsPreview = computed(() => {
+  if (!pointsReadyForPhone.value) return 0;
+
+  const raw = Math.floor(Number(pointsUsedInput.value || 0));
+
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
+
+  const step = Number(pointsInfo.value.rules?.redeemStep || 1000);
+  const clamped = Math.min(Math.max(raw, 0), pointsInfo.value.maxUsable);
+  return Math.floor(clamped / step) * step;
+});
+
+const billPayableAmount = computed(() =>
+  Math.max(0, Number(request.value?.amount || 0) - selectedPointsPreview.value)
+);
+
+const pointsUnavailableReason = computed(() => {
+  const balance = Number(pointsInfo.value.balance || 0);
+  const rules = pointsInfo.value.rules || DEFAULT_POINT_RULES;
+  const paymentAmount = Number(request.value?.amount || 0);
+
+  if (balance <= 0) return "보유 포인트가 없어요.";
+
+  if (paymentAmount < Number(rules.redeemMinPayment || 0)) {
+    return `결제 금액 ${Number(rules.redeemMinPayment).toLocaleString(
+      "ko-KR"
+    )}원 이상부터 포인트를 사용할 수 있어요.`;
+  }
+
+  if (balance < Number(rules.minRedeem || 0)) {
+    return `포인트는 ${Number(rules.minRedeem).toLocaleString(
+      "ko-KR"
+    )}P 이상 모이면 사용할 수 있어요.`;
+  }
+
+  return "";
+});
+
+function payableAmountOf(item) {
+  const amount = Math.max(0, Number(item?.amount || 0));
+  const pointsUsed = Math.max(0, Number(item?.pointsUsed || 0));
+  return Math.max(0, amount - pointsUsed);
+}
+
+function resetPointsState() {
+  pointsInfo.value = {
+    loaded: false,
+    phone: "",
+    balance: 0,
+    maxUsable: 0,
+    rules: { ...DEFAULT_POINT_RULES },
+  };
+  pointsUsedInput.value = 0;
+  pointsError.value = "";
+}
+
+function onCustomerPhoneInput(event) {
+  const formatted = formatPhoneInput(event.target.value);
+
+  customerPhone.value = formatted;
+
+  if (event.target.value !== formatted) {
+    event.target.value = formatted;
+  }
+
+  submitError.value = "";
+
+  if (
+    pointsInfo.value.loaded &&
+    pointsInfo.value.phone !== normalizePhoneNumber(formatted)
+  ) {
+    resetPointsState();
+  }
+}
+
+async function lookupPoints() {
+  if (!request.value || isLookingUpPoints.value) return;
+
+  const phone = normalizedCustomerPhone.value;
+
+  pointsError.value = "";
+  submitError.value = "";
+
+  if (phone.length < 10) {
+    pointsError.value = "휴대폰 번호를 정확히 입력해 주세요.";
+    return;
+  }
+
+  isLookingUpPoints.value = true;
+
+  try {
+    const result = await fetchPayDisplayPoints({
+      requestId: request.value.id,
+      phone,
+    });
+
+    pointsInfo.value = {
+      loaded: true,
+      phone,
+      balance: Math.max(0, Number(result?.balance || 0)),
+      maxUsable: Math.max(0, Number(result?.maxUsable || 0)),
+      rules: { ...DEFAULT_POINT_RULES, ...(result?.rules || {}) },
+    };
+
+    if (pointsInfo.value.maxUsable <= 0) {
+      pointsUsedInput.value = 0;
+    } else {
+      const current = Math.max(
+        0,
+        Math.floor(Number(pointsUsedInput.value || 0))
+      );
+      pointsUsedInput.value = Math.min(current, pointsInfo.value.maxUsable);
+    }
+  } catch (error) {
+    resetPointsState();
+    pointsError.value = error?.message || "포인트를 조회하지 못했어요.";
+  } finally {
+    isLookingUpPoints.value = false;
+  }
 }
 
 function applyState(data) {
@@ -478,10 +663,7 @@ function applyState(data) {
 
   bootError.value = "";
   syncError.value = "";
-
-  device.value = data.device
-    ? { id: data.device.id, label: data.device.label || "손님 태블릿" }
-    : null;
+  hasLoadedState = true;
 
   const nextRequest = data.request || null;
 
@@ -502,23 +684,11 @@ function applyState(data) {
 }
 
 function handleFetchError(error) {
-  if (isUnpairedError(error)) {
-    if (device.value) {
-      pairingError.value =
-        "기기 연결이 해제됐어요. 직원에게 새 연결 코드를 요청해 주세요.";
-    }
-    device.value = null;
-    request.value = null;
-    completedRequest.value = null;
-    syncError.value = "";
-    return;
-  }
-
   const message =
     error?.message || "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
   syncError.value = message;
 
-  if (!device.value) {
+  if (!hasLoadedState) {
     bootError.value = message;
   }
 }
@@ -582,54 +752,6 @@ async function retryBoot() {
   }
 }
 
-function onPairingCodeInput(event) {
-  const digits = String(event.target.value || "")
-    .replace(/\D/g, "")
-    .slice(0, 6);
-
-  pairingCode.value = digits;
-
-  if (event.target.value !== digits) {
-    event.target.value = digits;
-  }
-
-  pairingError.value = "";
-}
-
-async function pairDeviceByCode() {
-  if (isPairing.value) return;
-
-  if (!/^\d{6}$/.test(pairingCode.value)) {
-    pairingError.value = "6자리 연결 코드를 입력해 주세요.";
-    return;
-  }
-
-  isPairing.value = true;
-  pairingError.value = "";
-  syncError.value = "";
-
-  try {
-    const paired = await pairPayDisplayDevice({ code: pairingCode.value });
-
-    device.value = {
-      id: paired?.id || "",
-      label: paired?.label || "손님 태블릿",
-    };
-    pairingCode.value = "";
-    request.value = null;
-    completedRequest.value = null;
-    bootError.value = "";
-
-    await refreshNow();
-    schedulePoll();
-  } catch (error) {
-    pairingError.value =
-      error?.message || "연결에 실패했어요. 다시 시도해 주세요.";
-  } finally {
-    isPairing.value = false;
-  }
-}
-
 function selectPaymentMethod(method) {
   selectedMethod.value = method;
   submitError.value = "";
@@ -690,6 +812,43 @@ async function submitSelection() {
     }
   }
 
+  const phoneDigits = normalizedCustomerPhone.value;
+
+  if (customerPhone.value.trim() && !/^01[016789]\d{7,8}$/.test(phoneDigits)) {
+    submitError.value = "휴대폰 번호를 확인해 주세요.";
+    return;
+  }
+
+  const requestedPoints = Math.floor(Number(pointsUsedInput.value || 0));
+  let pointsUsedToSubmit = 0;
+
+  if (Number.isFinite(requestedPoints) && requestedPoints > 0) {
+    if (!pointsReadyForPhone.value) {
+      submitError.value = "휴대폰 번호를 먼저 조회해 주세요.";
+      return;
+    }
+
+    const rules = pointsInfo.value.rules || DEFAULT_POINT_RULES;
+    const minRedeem = Number(rules.minRedeem || 0);
+    const step = Number(rules.redeemStep || 1000);
+
+    if (requestedPoints < minRedeem || requestedPoints % step !== 0) {
+      submitError.value = `포인트는 ${minRedeem.toLocaleString(
+        "ko-KR"
+      )}P 이상 ${step.toLocaleString("ko-KR")}P 단위로 사용할 수 있어요.`;
+      return;
+    }
+
+    if (requestedPoints > pointsInfo.value.maxUsable) {
+      submitError.value = `이번 결제에서는 최대 ${formatPointValue(
+        pointsInfo.value.maxUsable
+      )}까지 사용할 수 있어요.`;
+      return;
+    }
+
+    pointsUsedToSubmit = requestedPoints;
+  }
+
   isSubmitting.value = true;
 
   try {
@@ -701,6 +860,8 @@ async function submitSelection() {
       cashReceiptType: cashReceiptRequested.value ? cashReceiptType.value : "",
       cashReceiptNumber: cashReceiptRequested.value ? digits : "",
       customerNote: customerNote.value.trim(),
+      customerPhone: phoneDigits,
+      pointsUsed: pointsUsedToSubmit,
     });
 
     if (updated) {
@@ -709,11 +870,6 @@ async function submitSelection() {
       await refreshNow();
     }
   } catch (error) {
-    if (isUnpairedError(error)) {
-      handleFetchError(error);
-      return;
-    }
-
     const message = error?.message || "전달에 실패했어요. 다시 시도해 주세요.";
     submitError.value = message;
     await refreshNow();
@@ -792,6 +948,9 @@ watch(
     cashReceiptNumber.value = "";
     customerNote.value = "";
     submitError.value = "";
+    customerPhone.value = "";
+    resetPointsState();
+    isLookingUpPoints.value = false;
   }
 );
 
@@ -1367,6 +1526,35 @@ onUnmounted(() => {
   outline: none;
   border-color: #d4af6a;
   box-shadow: 0 0 0 3px rgba(212, 175, 106, 0.16);
+}
+
+.points-row {
+  display: flex;
+  gap: 8px;
+}
+
+.points-row .text-input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+.lookup-button {
+  flex-shrink: 0;
+  min-height: 56px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lookup-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .submit-action {

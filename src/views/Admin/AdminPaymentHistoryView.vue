@@ -241,6 +241,13 @@
     </section>
 
     <section class="table-section">
+      <p v-if="printReceiptMessage" class="receipt-print-message" role="status">
+        {{ printReceiptMessage }}
+      </p>
+      <p v-if="printReceiptError" class="ledger-error" role="alert">
+        {{ printReceiptError }}
+      </p>
+
       <div v-if="isLoadingSheets" class="empty-box">
         <p>결제 내역을 불러오는 중이에요.</p>
       </div>
@@ -259,6 +266,7 @@
               <th>태그</th>
               <th>결제수단</th>
               <th>결제금액</th>
+              <th v-if="canManage">관리</th>
             </tr>
           </thead>
           <tbody>
@@ -289,6 +297,20 @@
               <td>{{ methodLabel(sheet.paymentMethod) }}</td>
               <td>
                 <strong>{{ formatPrice(sheet.totalAmount || 0) }}원</strong>
+              </td>
+              <td v-if="canManage">
+                <button
+                  type="button"
+                  class="preset-button small"
+                  :disabled="printingSheetId === printSheetId(sheet)"
+                  @click.stop="printReceipt(sheet)"
+                >
+                  {{
+                    printingSheetId === printSheetId(sheet)
+                      ? "출력 중..."
+                      : "영수증 출력"
+                  }}
+                </button>
               </td>
             </tr>
           </tbody>
@@ -344,14 +366,42 @@
                 }}
               </p>
             </div>
-            <button
-              type="button"
-              class="close-button"
-              @click="closePaymentSheetDetail"
-            >
-              X
-            </button>
+            <div class="modal-head-actions">
+              <button
+                v-if="canManage"
+                type="button"
+                class="preset-button small"
+                :disabled="
+                  printingSheetId === printSheetId(selectedPaymentSheet)
+                "
+                @click="printReceipt(selectedPaymentSheet)"
+              >
+                {{
+                  printingSheetId === printSheetId(selectedPaymentSheet)
+                    ? "출력 중..."
+                    : "영수증 출력"
+                }}
+              </button>
+              <button
+                type="button"
+                class="close-button"
+                @click="closePaymentSheetDetail"
+              >
+                X
+              </button>
+            </div>
           </div>
+
+          <p
+            v-if="printReceiptMessage"
+            class="receipt-print-message"
+            role="status"
+          >
+            {{ printReceiptMessage }}
+          </p>
+          <p v-if="printReceiptError" class="ledger-error" role="alert">
+            {{ printReceiptError }}
+          </p>
 
           <div class="detail-summary-grid">
             <div class="detail-summary-card">
@@ -541,10 +591,12 @@ import {
   PAYMENT_METHOD_OPTIONS as paymentMethodOptions,
   refundSheetPayment,
 } from "@/lib/payments";
+import { createReceiptPrintJob } from "@/lib/payDisplay";
 import { hasPermission } from "@/lib/staffAuth";
 
 const PAGE_SIZE = 20;
 const PAYMENT_REFUND_PERMISSION = "payment.refund";
+const PAYMENT_MANAGE_PERMISSION = "payment.manage";
 
 const isLoadingSheets = ref(true);
 const orderSheetList = ref([]);
@@ -768,6 +820,8 @@ function resetFilters() {
 }
 
 function openPaymentSheetDetail(sheet) {
+  printReceiptMessage.value = "";
+  printReceiptError.value = "";
   selectedPaymentSheet.value = sheet;
 }
 
@@ -807,6 +861,38 @@ function matchesPaymentMethod(sheet, method) {
 }
 
 const canRefund = computed(() => hasPermission(PAYMENT_REFUND_PERMISSION));
+const canManage = computed(() => hasPermission(PAYMENT_MANAGE_PERMISSION));
+
+const printingSheetId = ref("");
+const printReceiptMessage = ref("");
+const printReceiptError = ref("");
+
+function printSheetId(sheet) {
+  return String(sheet?.id || sheet?.orderSheetId || "").trim();
+}
+
+async function printReceipt(sheet) {
+  const sheetId = printSheetId(sheet);
+
+  if (!canManage.value || !sheetId || printingSheetId.value) return;
+
+  printingSheetId.value = sheetId;
+  printReceiptError.value = "";
+  printReceiptMessage.value = "";
+
+  try {
+    await createReceiptPrintJob(sheetId);
+    printReceiptMessage.value = `${
+      sheet?.displayName || `No.${sheet?.tableNumber || ""}`
+    } 영수증 출력을 요청했어요. 매장 프린터에서 곧 출력돼요.`;
+  } catch (error) {
+    console.error("영수증 출력 요청 실패:", error);
+    printReceiptError.value =
+      error?.message || "영수증 출력을 요청하지 못했어요.";
+  } finally {
+    printingSheetId.value = "";
+  }
+}
 
 const ledgerNetTotal = computed(() => {
   return (
@@ -1183,6 +1269,29 @@ h1 {
   background: rgba(248, 113, 113, 0.16);
   color: #fecaca;
   font-size: 13px;
+}
+.receipt-print-message {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(74, 222, 128, 0.14);
+  color: #bbf7d0;
+  font-size: 13px;
+}
+.payment-table .preset-button.small {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+.modal-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.modal-head-actions .preset-button.small {
+  min-height: 38px;
+  border-radius: 12px;
 }
 .ledger-table {
   min-width: 920px;

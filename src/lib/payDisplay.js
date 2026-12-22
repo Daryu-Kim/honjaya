@@ -1,7 +1,7 @@
 // P24 — 손님 결제 태블릿 API 호출 도우미.
 //
-// 직원 화면(태블릿·관리자)은 직원 세션 쿠키를, 손님 태블릿은 기기 쿠키(hj_pay)를
-// apiRequest 가 credentials: "include" 로 자동 전송합니다.
+// 손님 결제 화면(/pay)은 기기 연결 없이 공개 API(/api/pay-display/me*)를 사용하고,
+// 직원 화면(태블릿·관리자)은 직원 세션 쿠키를 apiRequest 가 credentials: "include" 로 자동 전송합니다.
 import { apiGet, apiPost } from "@/lib/api";
 
 export const PAY_DISPLAY_CASH_RECEIPT_TYPES = [
@@ -31,6 +31,19 @@ export function fetchPayDisplayState() {
 export async function submitPayDisplaySelection(payload = {}) {
   const data = await apiPost("/api/pay-display/me/selection", payload);
   return data?.request || null;
+}
+
+export async function fetchPayDisplayPoints({ requestId, phone }) {
+  const data = await apiPost("/api/pay-display/me/points", {
+    requestId,
+    phone,
+  });
+  return {
+    phone: data?.phone || "",
+    balance: Number(data?.balance || 0),
+    maxUsable: Number(data?.maxUsable || 0),
+    rules: data?.rules || null,
+  };
 }
 
 export async function fetchPayDisplayRequests() {
@@ -94,5 +107,10 @@ export async function cancelPrintJob(jobId) {
 
 export async function createTestPrintJob() {
   const data = await apiPost("/api/print-jobs/test", {});
+  return data?.job || null;
+}
+
+export async function createReceiptPrintJob(orderSheetId) {
+  const data = await apiPost("/api/print-jobs/receipt", { orderSheetId });
   return data?.job || null;
 }

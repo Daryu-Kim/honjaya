@@ -1,29 +1,24 @@
 // P24 — 손님 결제 태블릿 API.
 //
-//   * 직원·관리자: /api/pay-display/* (payment.view 조회 / payment.manage 발급·전송·취소)
-//   * 손님 태블릿: /api/pay-display/pair, /me, /me/selection (기기 쿠키 hj_pay 인증)
+//   * 직원·관리자: /api/pay-display/* (payment.view 조회 / payment.manage 전송·취소)
+//   * 손님 화면(/pay): /me, /me/points, /me/selection — 기기 연결 없이 공개로 호출합니다.
+//     (예전 페어링 API /pair, /pairing-codes, /devices 는 호환을 위해 남겨 둡니다.)
 import { writeAuditLog } from "../../auth/audit.js";
 import { PERMISSIONS } from "../../auth/permissions.js";
 import { createStaffGuard } from "../../auth/sessions.js";
-import { HttpError } from "../../http/errors.js";
 import {
   cancelPaymentRequest,
-  clearPayDeviceCookie,
   createPairingCode,
   getCustomerPayState,
   listActivePaymentRequests,
   listPayDevices,
+  lookupCustomerPointsForRequest,
   pairDevice,
-  readPayDeviceToken,
-  resolvePayDevice,
   revokePayDevice,
   sendPaymentRequest,
   setPayDeviceCookie,
   submitCustomerSelection,
 } from "../../payDisplay.js";
-
-const DEVICE_REQUIRED_MESSAGE =
-  "손님 태블릿 연결이 필요해요. 직원에게 연결 코드를 요청해 주세요.";
 
 function readBody(request) {
   return request.body && typeof request.body === "object" ? request.body : {};
@@ -31,21 +26,6 @@ function readBody(request) {
 
 function clientIp(request) {
   return String(request.ip || request.headers["x-forwarded-for"] || "").slice(0, 100);
-}
-
-async function requirePayDevice(request, reply) {
-  const token = readPayDeviceToken(request);
-  const device = await resolvePayDevice(token);
-
-  if (!device) {
-    if (token) {
-      clearPayDeviceCookie(reply, { request });
-    }
-
-    throw new HttpError(401, "HJ401", DEVICE_REQUIRED_MESSAGE);
-  }
-
-  return device;
 }
 
 export function registerPayDisplayRoutes(app) {
@@ -148,7 +128,7 @@ export function registerPayDisplayRoutes(app) {
     }
   );
 
-  // ── 손님 태블릿(기기 쿠키 인증) ────────────────────────────────────────────
+  // ── 손님 결제 화면(/pay) — 기기 연결 없이 공개 ─────────────────────────────
   app.post("/api/pay-display/pair", async (request, reply) => {
     const body = readBody(request);
     const { device, token } = await pairDevice({
@@ -169,17 +149,20 @@ export function registerPayDisplayRoutes(app) {
     };
   });
 
-  app.get("/api/pay-display/me", async (request, reply) => {
-    const device = await requirePayDevice(request, reply);
+  app.get("/api/pay-display/me", async () => getCustomerPayState());
 
-    return getCustomerPayState(device);
+  app.post("/api/pay-display/me/points", async (request) => {
+    const body = readBody(request);
+
+    return lookupCustomerPointsForRequest({
+      requestId: body.requestId,
+      phone: body.phone,
+    });
   });
 
-  app.post("/api/pay-display/me/selection", async (request, reply) => {
-    const device = await requirePayDevice(request, reply);
+  app.post("/api/pay-display/me/selection", async (request) => {
     const body = readBody(request);
     const paymentRequest = await submitCustomerSelection({
-      device,
       requestId: body.requestId,
       body,
     });

@@ -13,6 +13,7 @@ import {
   cancelPrintJob,
   claimPrintJob,
   completePrintJob,
+  enqueueOrderSheetReceiptPrintJob,
   enqueueTestPrintJob,
   listPrintJobs,
   retryPrintJob,
@@ -87,6 +88,26 @@ export function registerPrintRoutes(app) {
       targetType: "print_job",
       targetId: job.id,
       detail: {},
+      ip: clientIp(request),
+    });
+
+    return { job };
+  });
+
+  // 관리자 결제 내역에서 완료된 주문서 영수증을 다시 요청합니다.
+  app.post("/api/print-jobs/receipt", { preHandler: requireManage }, async (request) => {
+    const employee = request.staff?.employee || null;
+    const body = readBody(request);
+    const job = await enqueueOrderSheetReceiptPrintJob({
+      orderSheetId: body.orderSheetId,
+    });
+
+    await writeAuditLog({
+      employee,
+      action: "print_job.receipt",
+      targetType: "print_job",
+      targetId: job.id,
+      detail: { orderSheetId: job.orderSheetId },
       ip: clientIp(request),
     });
 

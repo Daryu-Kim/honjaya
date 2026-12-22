@@ -309,6 +309,131 @@ export async function enqueueTestPrintJob() {
   return toPrintJobDto(rows[0]);
 }
 
+// 관리자 결제 내역에서 완료된 주문서의 영수증을 다시 출력할 때 사용합니다.
+export async function enqueueOrderSheetReceiptPrintJob({ orderSheetId = "" } = {}) {
+  const safeId = trimText(orderSheetId, 100);
+
+  if (!safeId) {
+    throw new HttpError(400, "HJ400", "주문서 번호가 필요해요.");
+  }
+
+  const { rows: sheetRows } = await pool.query(
+    `select id, table_number, display_name, status, payment_status,
+            original_amount, discount_total, total_amount, points_used, paid_at
+       from public.order_sheets
+      where id = $1`,
+    [safeId]
+  );
+  const sheet = sheetRows[0];
+
+  if (!sheet) {
+    throw new HttpError(404, "HJ404", "주문서를 찾을 수 없어요.");
+  }
+
+  const { rows: paymentRows } = await pool.query(
+    `select method, amount, occurred_at
+       from public.payments
+      where order_sheet_id = $1
+      order by occurred_at asc, id asc`,
+    [safeId]
+  );
+
+  if (sheet.payment_status !== "COMPLETED" || paymentRows.length === 0) {
+    throw new HttpError(
+      409,
+      "HJ409",
+      "결제 완료된 주문서만 영수증을 출력할 수 있어요."
+    );
+  }
+
+  const { rows: orderRows } = await pool.query(
+    `select items
+       from public.orders
+      where order_sheet_id = $1
+        and status <> 'CANCELLED'
+      order by created_at asc, id asc`,
+    [safeId]
+  );
+
+  const items = [];
+
+  for (const order of orderRows) {
+    for (const item of Array.isArray(order.items) ? order.items : []) {
+      const options = Array.isArray(item?.selectedOptions)
+        ? item.selectedOptions
+            .map((option) => {
+              const groupName = trimText(option?.groupName, 40);
+              const optionName = trimText(option?.optionName, 60);
+              return [groupName, optionName].filter(Boolean).join(" ");
+            })
+            .filter(Boolean)
+        : [];
+
+      items.push({
+        name: trimText(item?.productName || item?.name, 80) || "메뉴",
+        quantity: Math.max(1, Math.trunc(Number(item?.quantity || 1))),
+        amount: toPaymentAmount(item?.totalPrice ?? item?.unitPrice ?? 0),
+        options,
+      });
+    }
+  }
+
+  const { rows: settingsRows } = await pool.query(
+    `select business_name, business_owner_name, business_registration_no,
+            business_address, business_phone
+       from public.staff_contract_settings
+      where id = true`
+  );
+  const { rows: receiptRows } = await pool.query(
+    `select id, cash_receipt_requested, cash_receipt_type, cash_receipt_number
+       from public.payment_receipts
+      where order_sheet_id = $1
+      order by created_at desc
+      limit 1`,
+    [safeId]
+  );
+  const receipt = receiptRows[0] || null;
+  const { rows: requestRows } = await pool.query(
+    `select customer_note
+       from public.payment_requests
+      where order_sheet_id = $1
+        and status = 'COMPLETED'
+      order by completed_at desc nulls last
+      limit 1`,
+    [safeId]
+  );
+  const lastPayment = paymentRows[paymentRows.length - 1] || null;
+
+  const payload = buildReceiptPrintPayload({
+    receiptId: receipt?.id || sheet.id,
+    orderSheetId: safeId,
+    requestRow: {
+      snapshot: { items },
+      table_number: sheet.table_number || "",
+      display_name: sheet.display_name || "",
+      cash_receipt_requested: receipt?.cash_receipt_requested === true,
+      cash_receipt_type: receipt?.cash_receipt_type || "",
+      cash_receipt_number: receipt?.cash_receipt_number || "",
+      customer_note: requestRows[0]?.customer_note || "",
+    },
+    businessSnapshot: settingsRows[0] || {},
+    finalSheet: sheet,
+    sheetPayments: paymentRows,
+    paidAt: sheet.paid_at || lastPayment?.occurred_at || new Date(),
+    confirmedByName: "",
+  });
+
+  const { rows: jobRows } = await pool.query(
+    `insert into public.print_jobs
+       (payment_receipt_id, order_sheet_id, kind, status, payload)
+     values ($1, $2, 'RECEIPT', 'PENDING', $3::jsonb)
+     returning *`,
+    [receipt?.id || null, safeId, JSON.stringify(payload)]
+  );
+
+  return toPrintJobDto(jobRows[0]);
+}
+
 // print-agent 가 호출: 오래된 PRINTING 정리 후 가장 오래된 PENDING 하나를 PRINTING 으로 점유합니다.
 export async function claimPrintJob() {
   const client = await pool.connect();

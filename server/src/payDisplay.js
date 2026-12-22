@@ -1,12 +1,13 @@
 // P24 — 손님 결제 태블릿(카운터 손님용 화면) 서비스.
 //
 // 흐름
-//   1. 직원이 6자리 연결 코드를 발급하고, 손님 태블릿이 코드를 입력해 1회 페어링합니다.
-//      (쿠키에는 임의 토큰, DB 에는 sha256 해시만 저장 — 직원 세션과 같은 방식)
-//   2. 직원 태블릿 결제 모달에서 "계산서 보내기" → payment_requests(SENT) + 주문 스냅샷.
-//   3. 손님은 /pay 화면에서 결제 수단·영수증·현금영수증 정보를 골라 제출합니다(SELECTED).
-//   4. 직원이 기존 결제 API 로 결제를 확정하면 payments.js 가 요청을 COMPLETED 로 마감하고
-//      payment_receipts 에 영수증 옵션을 기록합니다. (실제 출력·현금영수증 발급은 2·3단계)
+//   1. 직원 태블릿 결제 모달에서 "계산서 보내기" → payment_requests(SENT) + 주문 스냅샷.
+//   2. 손님은 /pay 화면을 열면(별도 기기 연결 없이) 진행 중인 계산서를 바로 보고,
+//      결제 수단·포인트·영수증·현금영수증 정보를 골라 제출합니다(SELECTED).
+//   3. 직원이 기존 결제 API 로 결제를 확정하면 payments.js 가 요청을 COMPLETED 로 마감하고
+//      payment_receipts 에 영수증 옵션을 기록합니다.
+//   4. 예전 페어링(연결 코드·기기 쿠키) 함수는 호환을 위해 남겨 두지만 /pay 흐름에서는
+//      더 이상 기기를 요구하지 않습니다.
 import { randomBytes, randomInt } from "node:crypto";
 
 import { parseCookies, serializeCookie } from "./auth/cookies.js";
@@ -15,6 +16,13 @@ import { config } from "./config.js";
 import { pool } from "./db.js";
 import { HttpError } from "./http/errors.js";
 import { getSheetLedger, PAYMENT_METHODS } from "./payments.js";
+import {
+  formatPhone,
+  getCustomerPoints,
+  maxRedeemablePoints,
+  normalizePhone,
+  POINT_RULES,
+} from "./points.js";
 
 const PAIRING_CODE_TTL_MS = 5 * 60 * 1000;
 const REQUEST_TTL_MINUTES = 10;
@@ -158,6 +166,8 @@ function toStaffRequest(row) {
     cashReceiptType: row.cash_receipt_type || "",
     cashReceiptNumber: row.cash_receipt_number || "",
     customerNote: row.customer_note || "",
+    customerPhone: row.customer_phone || "",
+    pointsUsed: Number(row.points_used || 0),
     deviceId: row.device_id || null,
     deviceLabel: row.device_label || "",
     sentById: row.sent_by_id || "",
@@ -189,6 +199,8 @@ function toCustomerRequest(row) {
     cashReceiptType: row.cash_receipt_type || "",
     cashReceiptNumber: row.cash_receipt_number || "",
     customerNote: row.customer_note || "",
+    customerPhone: row.customer_phone || "",
+    pointsUsed: Number(row.points_used || 0),
     expiresAt: row.expires_at || null,
     createdAt: row.created_at || null,
     selectedAt: row.selected_at || null,
@@ -346,7 +358,7 @@ export async function revokePayDevice(deviceId) {
 }
 
 // ── 계산서 요청 ──────────────────────────────────────────────────────────────
-function mapSnapshotItem(item) {
+export function mapSnapshotItem(item) {
   const options = Array.isArray(item?.selectedOptions)
     ? item.selectedOptions
         .map((option) => {
@@ -416,18 +428,6 @@ export async function sendPaymentRequest({ orderSheetId, employee = null }) {
 
   if (!safeId) {
     throw new HttpError(400, "HJ400", "주문서 번호가 필요해요.");
-  }
-
-  const { rows: deviceRows } = await pool.query(
-    `select id from public.pay_devices where revoked_at is null limit 1`
-  );
-
-  if (deviceRows.length === 0) {
-    throw new HttpError(
-      409,
-      "HJ409",
-      "손님 태블릿이 연결되어 있지 않아요. 먼저 기기를 연결해 주세요."
-    );
   }
 
   const ledger = await getSheetLedger(safeId);
@@ -543,66 +543,97 @@ export async function cancelPaymentRequest(requestId) {
   return toStaffRequest(rows[0]);
 }
 
-// ── 손님 태블릿 화면 ─────────────────────────────────────────────────────────
-export async function getCustomerPayState(device) {
+// ── 손님 결제 화면(/pay) ─────────────────────────────────────────────────────
+// 기기 연결(페어링) 없이 진행 중인 계산서를 바로 보여 줍니다.
+export async function getCustomerPayState() {
   await closeStaleRequests();
 
   const { rows: activeRows } = await pool.query(
-    `select r.*, d.label as device_label
+    `select r.*
        from public.payment_requests r
-       left join public.pay_devices d on d.id = r.device_id
       where r.status in ('SENT', 'SELECTED')
-        and (r.device_id = $1 or r.device_id is null)
-      order by (r.device_id = $1) desc, r.created_at asc
-      limit 1`,
-    [device.id]
+      order by r.created_at desc
+      limit 1`
   );
 
   let active = activeRows[0] || null;
-
-  if (active && !active.device_id) {
-    // 먼저 폴링한 손님 태블릿이 요청을 가져갑니다(화면에는 한 대만 표시).
-    const { rows: claimed } = await pool.query(
-      `update public.payment_requests
-          set device_id = $1, updated_at = now()
-        where id = $2
-          and device_id is null
-          and status = 'SENT'
-        returning id`,
-      [device.id, active.id]
-    );
-
-    if (claimed.length === 0) {
-      active = null;
-    }
-  }
-
   let completed = null;
 
   if (!active) {
     const { rows: completedRows } = await pool.query(
       `select r.*
          from public.payment_requests r
-        where r.device_id = $1
-          and r.status = 'COMPLETED'
-          and r.completed_at > now() - make_interval(secs => $2::double precision)
+        where r.status = 'COMPLETED'
+          and r.completed_at > now() - make_interval(secs => $1::double precision)
         order by r.completed_at desc
         limit 1`,
-      [device.id, RECENT_COMPLETED_SECONDS]
+      [RECENT_COMPLETED_SECONDS]
     );
 
     completed = completedRows[0] || null;
   }
 
   return {
-    device: { id: device.id, label: device.label },
+    device: null,
     serverTime: new Date().toISOString(),
     request: active ? toCustomerRequest(active) : null,
     completedRequest: completed ? toCustomerRequest(completed) : null,
   };
 }
 
-export async function submitCustomerSelection({ device, requestId, body = {} }) {
+// 손님 화면에서 진행 중인 계산서에 한해 전화번호로 포인트 잔액을 조회합니다.
+export async function lookupCustomerPointsForRequest({ requestId, phone }) {
+  const safeRequestId = String(requestId || "").trim();
+
+  if (!safeRequestId) {
+    throw new HttpError(400, "HJ400", "계산서 요청 번호가 필요해요.");
+  }
+
+  const normalizedPhone = normalizePhone(phone);
+
+  const { rows } = await pool.query(
+    `select id, amount, status, expires_at
+       from public.payment_requests
+      where id::text = $1`,
+    [safeRequestId]
+  );
+  const requestRow = rows[0];
+
+  if (!requestRow) {
+    throw new HttpError(404, "HJ404", "계산서 요청을 찾을 수 없어요.");
+  }
+
+  const expiresMs = requestRow.expires_at
+    ? new Date(requestRow.expires_at).getTime()
+    : 0;
+
+  if (
+    requestRow.status !== "SENT" ||
+    (expiresMs > 0 && expiresMs <= Date.now())
+  ) {
+    throw new HttpError(
+      409,
+      "HJ409",
+      "계산서 요청이 만료됐거나 이미 제출됐어요. 직원에게 다시 요청해 주세요."
+    );
+  }
+
+  const summary = await getCustomerPoints({
+    phone: normalizedPhone,
+    historyLimit: 1,
+  });
+  const balance = Math.max(0, Number(summary?.balance || 0));
+  const amount = Math.max(0, Number(requestRow.amount || 0));
+
+  return {
+    phone: formatPhone(normalizedPhone),
+    balance,
+    maxUsable: maxRedeemablePoints({ balance, paymentAmount: amount }),
+    rules: POINT_RULES,
+  };
+}
+
+export async function submitCustomerSelection({ requestId, body = {} }) {
   const safeRequestId = String(requestId || "").trim();
 
   if (!safeRequestId) {
@@ -640,24 +671,123 @@ export async function submitCustomerSelection({ device, requestId, body = {} }) 
 
   const customerNote = trimText(body.customerNote, CUSTOMER_NOTE_MAX);
 
+  const rawPhone = cleanDigits(body.customerPhone);
+  let customerPhone = "";
+
+  if (rawPhone) {
+    customerPhone = normalizePhone(rawPhone);
+  }
+
+  const requestedPointsRaw = Number(body.pointsUsed || 0);
+
+  if (
+    !Number.isFinite(requestedPointsRaw) ||
+    !Number.isInteger(requestedPointsRaw) ||
+    requestedPointsRaw < 0
+  ) {
+    throw new HttpError(400, "HJ400", "사용할 포인트를 확인해 주세요.");
+  }
+
+  const pointsUsed = requestedPointsRaw;
+
+  if (pointsUsed > 0) {
+    if (!customerPhone) {
+      throw new HttpError(
+        400,
+        "HJ400",
+        "포인트를 사용하려면 휴대폰 번호를 입력해 주세요."
+      );
+    }
+
+    if (
+      pointsUsed < POINT_RULES.minRedeem ||
+      pointsUsed % POINT_RULES.redeemStep !== 0
+    ) {
+      throw new HttpError(
+        400,
+        "HJ400",
+        `포인트는 ${POINT_RULES.minRedeem.toLocaleString(
+          "ko-KR"
+        )}P 이상 ${POINT_RULES.redeemStep.toLocaleString(
+          "ko-KR"
+        )}P 단위로 사용할 수 있어요.`
+      );
+    }
+
+    const { rows: activeRows } = await pool.query(
+      `select amount
+         from public.payment_requests
+        where id::text = $1
+          and status = 'SENT'
+          and expires_at > now()`,
+      [safeRequestId]
+    );
+    const activeRow = activeRows[0];
+
+    // 요청이 이미 만료/취소된 경우는 아래 UPDATE 실패 경로에서 안내합니다.
+    if (activeRow) {
+      const paymentAmount = Math.max(0, Number(activeRow.amount || 0));
+
+      if (paymentAmount < POINT_RULES.redeemMinPayment) {
+        throw new HttpError(
+          400,
+          "HJ400",
+          `${POINT_RULES.redeemMinPayment.toLocaleString(
+            "ko-KR"
+          )}원 이상 결제할 때만 포인트를 사용할 수 있어요.`
+        );
+      }
+
+      const summary = await getCustomerPoints({
+        phone: customerPhone,
+        historyLimit: 1,
+      });
+      const balance = Math.max(0, Number(summary?.balance || 0));
+      const maxUsable = maxRedeemablePoints({ balance, paymentAmount });
+
+      if (pointsUsed > maxUsable) {
+        if (pointsUsed > balance) {
+          throw new HttpError(
+            400,
+            "HJ400",
+            `보유 포인트(${balance.toLocaleString(
+              "ko-KR"
+            )}P)보다 많이 사용할 수 없어요.`
+          );
+        }
+
+        throw new HttpError(
+          400,
+          "HJ400",
+          `이번 결제에서는 최대 ${maxUsable.toLocaleString(
+            "ko-KR"
+          )}P까지 사용할 수 있어요.`
+        );
+      }
+    }
+  }
+
   const { rows } = await pool.query(
     `update public.payment_requests
         set status = 'SELECTED',
             selected_methods = jsonb_build_array(
-              jsonb_build_object('method', $2::text, 'amount', amount)
+              jsonb_build_object(
+                'method', $2::text,
+                'amount', greatest(amount - $9::int, 0)
+              )
             ),
             receipt_requested = $3,
             cash_receipt_requested = $4,
             cash_receipt_type = $5,
             cash_receipt_number = $6,
             customer_note = $7,
-            device_id = $8,
+            customer_phone = $8,
+            points_used = $9,
             selected_at = now(),
             updated_at = now()
       where id::text = $1
         and status = 'SENT'
         and expires_at > now()
-        and (device_id is null or device_id = $8)
       returning *`,
     [
       safeRequestId,
@@ -667,7 +797,8 @@ export async function submitCustomerSelection({ device, requestId, body = {} }) 
       cashReceiptType,
       cashReceiptNumber,
       customerNote,
-      device.id,
+      customerPhone,
+      pointsUsed,
     ]
   );
 
@@ -676,7 +807,7 @@ export async function submitCustomerSelection({ device, requestId, body = {} }) 
   }
 
   const { rows: currentRows } = await pool.query(
-    `select status, expires_at, device_id
+    `select status, expires_at
        from public.payment_requests
       where id::text = $1`,
     [safeRequestId]
@@ -686,10 +817,6 @@ export async function submitCustomerSelection({ device, requestId, body = {} }) 
 
   if (!current) {
     throw new HttpError(404, "HJ404", "계산서 요청을 찾을 수 없어요.");
-  }
-
-  if (current.device_id && current.device_id !== device.id) {
-    throw new HttpError(403, "HJ403", "다른 기기에 보낸 계산서예요.");
   }
 
   if (current.status === "SENT" && new Date(current.expires_at).getTime() <= Date.now()) {

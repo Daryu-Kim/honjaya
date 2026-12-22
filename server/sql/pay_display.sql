@@ -1,10 +1,11 @@
 -- P24 · 손님 결제 태블릿(카운터 손님용 화면) 스키마.
 --
---   * 직원 태블릿이 계산서(payment_requests)를 보내면 손님 태블릿에서
---     결제 수단·영수증·현금영수증 정보를 고르고, 직원이 결제를 확정합니다.
---   * 손님 태블릿은 6자리 연결 코드로 1회 페어링하고, 이후 기기 쿠키(hj_pay)로 인증합니다.
+--   * 직원 태블릿이 계산서(payment_requests)를 보내면 손님 화면(/pay)에서
+--     결제 수단·포인트·영수증·현금영수증 정보를 고르고, 직원이 결제를 확정합니다.
+--   * /pay 화면은 별도 기기 연결(페어링) 없이 열면 바로 사용합니다.
+--     (pay_devices / pay_pairing_codes 는 이전 버전 호환을 위해 남겨 둡니다.)
 --   * 결제 자체는 기존 payments 원장(recordPayment)이 처리하고, 여기서는 선택 정보와
---     영수증/출력 작업만 기록합니다. (실제 영수증 출력·현금영수증 발급은 2·3단계)
+--     영수증/출력 작업만 기록합니다.
 --   * 이 파일은 server/scripts/apply-schema.mjs 의 schemaFiles() 에 반드시 등록해야 합니다.
 --   * events.sql 이 먼저 실행되므로 SSE 변경 알림 트리거는 여기서 직접 답니다.
 
@@ -49,6 +50,9 @@ create table if not exists public.payment_requests (
   cash_receipt_type      text not null default '' check (cash_receipt_type in ('', 'PHONE', 'BIZ')),
   cash_receipt_number    text not null default '',
   customer_note          text not null default '',
+  -- 손님이 입력한 포인트 적립/사용 전화번호와 사용 포인트(서버가 검증·계산).
+  customer_phone         text not null default '',
+  points_used            integer not null default 0,
   device_id              uuid references public.pay_devices (id) on delete set null,
   sent_by_id             text not null default '',
   sent_by_name           text not null default '',
@@ -62,6 +66,12 @@ create table if not exists public.payment_requests (
   completed_at           timestamptz,
   canceled_at            timestamptz
 );
+
+-- 기존 DB(페어링 시절 생성)에도 포인트 컬럼을 추가합니다.
+alter table public.payment_requests
+  add column if not exists customer_phone text not null default '';
+alter table public.payment_requests
+  add column if not exists points_used integer not null default 0;
 
 -- 주문서 하나에 진행 중인 계산서 요청은 1개만.
 create unique index if not exists payment_requests_active_sheet_idx
