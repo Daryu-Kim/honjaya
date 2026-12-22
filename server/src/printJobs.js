@@ -1,7 +1,7 @@
 // P24-2 — 영수증 출력 작업(print_jobs) 서비스.
 //
 // 흐름
-//   1. 결제 확정(recordPayment) 시 손님이 영수증을 요청했으면 print_jobs 에 PENDING 행을 넣습니다.
+//   1. 결제 확정(recordPayment) 시 영수증은 항상 자동 출력되도록 print_jobs 에 PENDING 행을 넣습니다.
 //   2. 매장 노트북의 print-agent(server/print-agent)가 claim → 프린터 출력 → complete 를 반복합니다.
 //   3. 직원은 관리자 화면에서 최근 작업을 보고 실패한 작업을 다시 출력하거나 대기 작업을 취소합니다.
 //
@@ -80,6 +80,33 @@ function normalizeItems(items) {
       ? item.options.map((option) => trimText(option, 80)).filter(Boolean).slice(0, 10)
       : [],
   }));
+}
+
+export function buildReceiptItemsFromOrders(orderRows = []) {
+  const items = [];
+
+  for (const order of Array.isArray(orderRows) ? orderRows : []) {
+    for (const item of Array.isArray(order?.items) ? order.items : []) {
+      const options = Array.isArray(item?.selectedOptions)
+        ? item.selectedOptions
+            .map((option) => {
+              const groupName = trimText(option?.groupName, 40);
+              const optionName = trimText(option?.optionName, 60);
+              return [groupName, optionName].filter(Boolean).join(" ");
+            })
+            .filter(Boolean)
+        : [];
+
+      items.push({
+        name: trimText(item?.productName || item?.name, 80) || "메뉴",
+        quantity: Math.max(1, Math.trunc(Number(item?.quantity || 1))),
+        amount: toPaymentAmount(item?.totalPrice ?? item?.unitPrice ?? 0),
+        options,
+      });
+    }
+  }
+
+  return items;
 }
 
 export function toStoreSnapshot(settings = {}) {
@@ -371,28 +398,7 @@ export async function enqueueOrderSheetReceiptPrintJob({ orderSheetId = "" } = {
     [safeId]
   );
 
-  const items = [];
-
-  for (const order of orderRows) {
-    for (const item of Array.isArray(order.items) ? order.items : []) {
-      const options = Array.isArray(item?.selectedOptions)
-        ? item.selectedOptions
-            .map((option) => {
-              const groupName = trimText(option?.groupName, 40);
-              const optionName = trimText(option?.optionName, 60);
-              return [groupName, optionName].filter(Boolean).join(" ");
-            })
-            .filter(Boolean)
-        : [];
-
-      items.push({
-        name: trimText(item?.productName || item?.name, 80) || "메뉴",
-        quantity: Math.max(1, Math.trunc(Number(item?.quantity || 1))),
-        amount: toPaymentAmount(item?.totalPrice ?? item?.unitPrice ?? 0),
-        options,
-      });
-    }
-  }
+  const items = buildReceiptItemsFromOrders(orderRows);
 
   const { rows: settingsRows } = await pool.query(
     `select business_name, business_owner_name, business_registration_no,

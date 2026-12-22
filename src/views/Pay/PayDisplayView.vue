@@ -207,26 +207,9 @@
 
           <div class="option-block">
             <h2 class="option-title">영수증</h2>
-            <div class="segmented" role="group" aria-label="영수증 받을지 여부">
-              <button
-                type="button"
-                class="segment-button"
-                :class="{ selected: receiptRequested === true }"
-                :aria-pressed="receiptRequested === true"
-                @click="receiptRequested = true"
-              >
-                받을게요
-              </button>
-              <button
-                type="button"
-                class="segment-button"
-                :class="{ selected: receiptRequested === false }"
-                :aria-pressed="receiptRequested === false"
-                @click="receiptRequested = false"
-              >
-                안 받아요
-              </button>
-            </div>
+            <p class="panel-hint">
+              결제가 완료되면 영수증이 자동으로 출력돼요.
+            </p>
           </div>
 
           <div class="option-block">
@@ -342,7 +325,7 @@
           </div>
           <div>
             <dt>영수증</dt>
-            <dd>{{ request.receiptRequested ? "받음" : "안 받음" }}</dd>
+            <dd>자동 출력</dd>
           </div>
           <div>
             <dt>현금영수증</dt>
@@ -383,9 +366,7 @@
           </div>
           <div>
             <dt>영수증</dt>
-            <dd>
-              {{ completedRequest.receiptRequested ? "받음" : "안 받음" }}
-            </dd>
+            <dd>자동 출력</dd>
           </div>
           <div>
             <dt>현금영수증</dt>
@@ -433,7 +414,6 @@ const dismissedCompletedId = ref("");
 const syncError = ref("");
 
 const selectedMethod = ref("");
-const receiptRequested = ref(true);
 const cashReceiptRequested = ref(false);
 const cashReceiptType = ref("PHONE");
 const cashReceiptNumber = ref("");
@@ -855,7 +835,7 @@ async function submitSelection() {
     const updated = await submitPayDisplaySelection({
       requestId: request.value.id,
       method: selectedMethod.value,
-      receiptRequested: receiptRequested.value === true,
+      receiptRequested: true,
       cashReceiptRequested: cashReceiptRequested.value === true,
       cashReceiptType: cashReceiptRequested.value ? cashReceiptType.value : "",
       cashReceiptNumber: cashReceiptRequested.value ? digits : "",
@@ -942,7 +922,6 @@ watch(
 
     loadedRequestId = id;
     selectedMethod.value = "";
-    receiptRequested.value = true;
     cashReceiptRequested.value = false;
     cashReceiptType.value = "PHONE";
     cashReceiptNumber.value = "";

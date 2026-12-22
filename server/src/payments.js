@@ -29,7 +29,11 @@ import {
   readPassForPayment,
   restorePassForRefund,
 } from "./prepaid.js";
-import { buildReceiptPrintPayload, enqueuePrintJob } from "./printJobs.js";
+import {
+  buildReceiptItemsFromOrders,
+  buildReceiptPrintPayload,
+  enqueuePrintJob,
+} from "./printJobs.js";
 
 export { toBusinessDate };
 
@@ -795,90 +799,128 @@ export async function recordPayment({
         ]
       );
 
-      if (completedRequests.length > 0) {
-        const { rows: settingsRows } = await client.query(
-          `select business_name, business_owner_name, business_registration_no,
-                  business_address, business_phone
-             from public.staff_contract_settings
-            where id = true`
+      const { rows: settingsRows } = await client.query(
+        `select business_name, business_owner_name, business_registration_no,
+                business_address, business_phone
+           from public.staff_contract_settings
+          where id = true`
+      );
+      const settings = settingsRows[0] || {};
+      const businessSnapshot = {
+        businessName: settings.business_name || "혼자야",
+        businessOwnerName: settings.business_owner_name || "",
+        businessRegistrationNo: settings.business_registration_no || "",
+        businessAddress: settings.business_address || "",
+        businessPhone: settings.business_phone || "",
+      };
+
+      // 영수증 출력(P24-2)용 최종 금액·메뉴·결제 수단. 이 트랜잭션의 결제 행까지 반영된 값입니다.
+      const { rows: finalSheetRows } = await client.query(
+        `select original_amount, discount_total, total_amount, points_used,
+                table_number, display_name
+           from public.order_sheets
+          where id = $1`,
+        [safeId]
+      );
+      const { rows: sheetPaymentRows } = await client.query(
+        `select id, method, amount, approval_number
+           from public.payments
+          where order_sheet_id = $1
+          order by occurred_at asc, id asc`,
+        [safeId]
+      );
+      const { rows: orderRows } = await client.query(
+        `select items
+           from public.orders
+          where order_sheet_id = $1
+            and status <> 'CANCELLED'
+          order by created_at asc, id asc`,
+        [safeId]
+      );
+      const receiptItems = buildReceiptItemsFromOrders(orderRows);
+      const finalSheet = finalSheetRows[0] || {};
+      const confirmedByName = employee?.name || employee?.loginId || "";
+
+      const enqueueReceiptForRow = async (requestRow, receiptRow) => {
+        if (!receiptRow) return;
+
+        const requestSnapshot =
+          requestRow?.snapshot && typeof requestRow.snapshot === "object"
+            ? requestRow.snapshot
+            : {};
+        const payload = buildReceiptPrintPayload({
+          receiptId: receiptRow.id,
+          orderSheetId: safeId,
+          requestRow: {
+            ...(requestRow || {}),
+            snapshot: {
+              ...requestSnapshot,
+              items: receiptItems.length > 0 ? receiptItems : requestSnapshot.items,
+            },
+          },
+          businessSnapshot,
+          finalSheet,
+          sheetPayments: sheetPaymentRows,
+          paidAt: occurredAt,
+          confirmedByName,
+        });
+
+        // 손님 화면 조작 여부와 관계없이 결제 완료 시 항상 영수증을 출력합니다.
+        // (프린터·에이전트가 없는 매장에서는 PENDING 으로 남고, 관리자 화면에서 취소할 수 있어요.)
+        await enqueuePrintJob(client, {
+          paymentReceiptId: receiptRow.id,
+          orderSheetId: safeId,
+          kind: "RECEIPT",
+          payload,
+        });
+      };
+
+      for (const requestRow of completedRequests) {
+        const cashReceiptRequested = requestRow.cash_receipt_requested === true;
+
+        const { rows: insertedReceipts } = await client.query(
+          `insert into public.payment_receipts
+             (payment_request_id, order_sheet_id, payment_id, receipt_requested,
+              cash_receipt_requested, cash_receipt_type, cash_receipt_number,
+              cash_receipt_status, business_snapshot)
+           values ($1, $2, $3, true, $4, $5, $6, $7, $8::jsonb)
+           returning id`,
+          [
+            requestRow.id,
+            safeId,
+            insertedPaymentIds[0] || null,
+            cashReceiptRequested,
+            requestRow.cash_receipt_type || "",
+            requestRow.cash_receipt_number || "",
+            cashReceiptRequested ? "REQUESTED" : "NONE",
+            JSON.stringify(businessSnapshot),
+          ]
         );
-        const settings = settingsRows[0] || {};
-        const businessSnapshot = {
-          businessName: settings.business_name || "혼자야",
-          businessOwnerName: settings.business_owner_name || "",
-          businessRegistrationNo: settings.business_registration_no || "",
-          businessAddress: settings.business_address || "",
-          businessPhone: settings.business_phone || "",
-        };
+        const receiptRow = insertedReceipts[0] || null;
 
-        // 영수증 출력(P24-2)용 최종 금액·결제 수단. 이 트랜잭션의 결제 행까지 반영된 값입니다.
-        const { rows: finalSheetRows } = await client.query(
-          `select original_amount, discount_total, total_amount, points_used,
-                  table_number, display_name
-             from public.order_sheets
-            where id = $1`,
-          [safeId]
-        );
-        const { rows: sheetPaymentRows } = await client.query(
-          `select id, method, amount, approval_number
-             from public.payments
-            where order_sheet_id = $1
-            order by occurred_at asc, id asc`,
-          [safeId]
-        );
-        const finalSheet = finalSheetRows[0] || {};
-        const confirmedByName = employee?.name || employee?.loginId || "";
-
-        for (const requestRow of completedRequests) {
-          const cashReceiptRequested = requestRow.cash_receipt_requested === true;
-
-          const { rows: insertedReceipts } = await client.query(
-            `insert into public.payment_receipts
-               (payment_request_id, order_sheet_id, payment_id, receipt_requested,
-                cash_receipt_requested, cash_receipt_type, cash_receipt_number,
-                cash_receipt_status, business_snapshot)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
-             returning id`,
-            [
-              requestRow.id,
-              safeId,
-              insertedPaymentIds[0] || null,
-              requestRow.receipt_requested === true,
-              cashReceiptRequested,
-              requestRow.cash_receipt_type || "",
-              requestRow.cash_receipt_number || "",
-              cashReceiptRequested ? "REQUESTED" : "NONE",
-              JSON.stringify(businessSnapshot),
-            ]
-          );
-          const receiptRow = insertedReceipts[0] || null;
-
-          if (cashReceiptRequested && receiptRow) {
-            cashReceiptIds.push(receiptRow.id);
-          }
-
-          // 손님이 영수증을 요청한 경우에만 출력 작업을 만듭니다.
-          // (프린터·에이전트가 없는 매장에서는 PENDING 으로 남고, 관리자 화면에서 취소할 수 있어요.)
-          if (requestRow.receipt_requested === true && receiptRow) {
-            const payload = buildReceiptPrintPayload({
-              receiptId: receiptRow.id,
-              orderSheetId: safeId,
-              requestRow,
-              businessSnapshot,
-              finalSheet,
-              sheetPayments: sheetPaymentRows,
-              paidAt: occurredAt,
-              confirmedByName,
-            });
-
-            await enqueuePrintJob(client, {
-              paymentReceiptId: receiptRow.id,
-              orderSheetId: safeId,
-              kind: "RECEIPT",
-              payload,
-            });
-          }
+        if (cashReceiptRequested && receiptRow) {
+          cashReceiptIds.push(receiptRow.id);
         }
+
+        await enqueueReceiptForRow(requestRow, receiptRow);
+      }
+
+      if (completedRequests.length === 0) {
+        const { rows: insertedReceipts } = await client.query(
+          `insert into public.payment_receipts
+             (payment_request_id, order_sheet_id, payment_id, receipt_requested,
+              cash_receipt_requested, cash_receipt_type, cash_receipt_number,
+              cash_receipt_status, business_snapshot)
+           values (null, $1, $2, true, false, '', '', 'NONE', $3::jsonb)
+           returning id`,
+          [
+            safeId,
+            insertedPaymentIds[0] || null,
+            JSON.stringify(businessSnapshot),
+          ]
+        );
+
+        await enqueueReceiptForRow(null, insertedReceipts[0] || null);
       }
     } else {
       // 일부만 결제된 경우: 남은 금액이 바뀌었으니 손님 태블릿 요청은 취소합니다.

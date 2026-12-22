@@ -1289,7 +1289,7 @@
                 v-if="activePaymentRequest.status === 'SENT'"
                 class="modal-empty-text"
               >
-                손님 태블릿에서 결제 수단과 영수증 옵션을 고르는 중이에요.
+                손님 태블릿에서 결제 수단을 고르는 중이에요.
               </p>
               <div v-else class="pay-display-selection">
                 <p class="pay-display-selection-line">
@@ -1323,11 +1323,7 @@
                 </p>
                 <p class="pay-display-selection-line">
                   <span>영수증</span>
-                  <strong>
-                    {{
-                      activePaymentRequest.receiptRequested ? "받음" : "안 받음"
-                    }}
-                  </strong>
+                  <strong>자동 출력</strong>
                 </p>
                 <p class="pay-display-selection-line">
                   <span>현금영수증</span>
@@ -1345,8 +1341,7 @@
               </div>
             </template>
             <p v-else class="modal-empty-text">
-              계산서를 보내면 손님 태블릿에서 결제 수단·영수증 옵션을 고를 수
-              있어요.
+              계산서를 보내면 손님 태블릿에서 결제 수단을 고를 수 있어요.
             </p>
           </div>
 
