@@ -56,6 +56,7 @@ const METHOD_ALIASES = {
 
 const MAX_ENTRIES = 20;
 const MAX_PAYER_LABEL = 24;
+const MAX_APPROVAL_NO = 30;
 const MAX_MEMO = 200;
 const MAX_REASON = 200;
 
@@ -132,13 +133,21 @@ function normalizeEntries(entries) {
   }
 
   const normalized = entries
-    .map((entry) => ({
-      method: normalizeMethod(entry?.method),
-      amount: readNonNegativeInt(entry?.amount, "결제 금액을 확인해 주세요."),
-      payerLabel: trimText(entry?.payerLabel, MAX_PAYER_LABEL),
-      prepaidPassId: trimText(entry?.prepaidPassId, 100),
-      giftCode: trimText(entry?.giftCode, 40).toUpperCase(),
-    }))
+    .map((entry) => {
+      const method = normalizeMethod(entry?.method);
+
+      return {
+        method,
+        amount: readNonNegativeInt(entry?.amount, "결제 금액을 확인해 주세요."),
+        payerLabel: trimText(entry?.payerLabel, MAX_PAYER_LABEL),
+        approvalNo:
+          method === "PREPAID" || method === "GIFT_CERT"
+            ? ""
+            : trimText(entry?.approvalNo, MAX_APPROVAL_NO),
+        prepaidPassId: trimText(entry?.prepaidPassId, 100),
+        giftCode: trimText(entry?.giftCode, 40).toUpperCase(),
+      };
+    })
     .filter((entry) => entry.amount > 0);
 
   if (normalized.length === 0) {
@@ -207,6 +216,7 @@ function mapPaymentRow(row) {
     netAmount: Number(row.amount || 0) - refundedAmount,
     method: row.method,
     payerLabel: row.payer_label || "",
+    approvalNumber: row.approval_number || "",
     employeeName: row.employee_name || "",
     memo: row.memo || "",
     occurredAt: row.occurred_at,
@@ -646,9 +656,9 @@ export async function recordPayment({
       await client.query(
         `insert into public.payments
            (id, order_sheet_id, table_number, business_date, amount, method,
-            payer_label, guest_session_id, employee_id, employee_name, memo, occurred_at,
-            customer_id)
-         values ($1, $2, $3, $4::date, $5, $6, $7, null, $8, $9, $10, $11, $12)`,
+            payer_label, approval_number, guest_session_id, employee_id, employee_name,
+            memo, occurred_at, customer_id)
+         values ($1, $2, $3, $4::date, $5, $6, $7, $8, null, $9, $10, $11, $12, $13)`,
         [
           paymentId,
           safeId,
@@ -657,6 +667,7 @@ export async function recordPayment({
           entry.amount,
           entry.method,
           entry.payerLabel,
+          entry.approvalNo,
           employee?.id || null,
           employee?.name || "",
           safeMemo,
@@ -809,7 +820,7 @@ export async function recordPayment({
           [safeId]
         );
         const { rows: sheetPaymentRows } = await client.query(
-          `select method, amount
+          `select id, method, amount, approval_number
              from public.payments
             where order_sheet_id = $1
             order by occurred_at asc, id asc`,

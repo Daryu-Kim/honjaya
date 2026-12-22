@@ -53,6 +53,14 @@ export function makeReceiptNo(receiptId) {
     .toUpperCase();
 }
 
+export function makeInternalApprovalNo(paymentId) {
+  const compact = String(paymentId || "")
+    .replace(/[^0-9a-zA-Z]/g, "")
+    .toUpperCase();
+
+  return compact ? `PAY-${compact.slice(-10)}` : "";
+}
+
 function toPaymentAmount(value) {
   const amount = Math.round(Number(value || 0));
 
@@ -109,13 +117,18 @@ export function buildReceiptPrintPayload({
   const pointsUsed = toPaymentAmount(finalSheet?.points_used ?? snapshot.pointsUsed);
 
   const payments = (Array.isArray(sheetPayments) ? sheetPayments : [])
-    .map((row) => ({
-      method: String(row?.method || "OTHER")
-        .trim()
-        .toUpperCase(),
-      methodLabel: getPaymentMethodLabel(row?.method),
-      amount: toPaymentAmount(row?.amount),
-    }))
+    .map((row) => {
+      const approvalNo = trimText(row?.approvalNo ?? row?.approval_number, 40);
+
+      return {
+        method: String(row?.method || "OTHER")
+          .trim()
+          .toUpperCase(),
+        methodLabel: getPaymentMethodLabel(row?.method),
+        amount: toPaymentAmount(row?.amount),
+        approvalNo: approvalNo || makeInternalApprovalNo(row?.id),
+      };
+    })
     .filter((row) => row.amount > 0);
 
   const tableNumber = trimText(
@@ -160,7 +173,10 @@ export function buildReceiptPrintPayload({
       type: cashReceiptType,
       typeLabel: CASH_RECEIPT_TYPE_LABELS[cashReceiptType] || "",
       number: trimText(requestRow?.cash_receipt_number, 40),
-      status: cashReceiptRequested ? "REQUESTED" : "NONE",
+      status: cashReceiptRequested
+        ? trimText(requestRow?.cash_receipt_status, 20).toUpperCase() || "REQUESTED"
+        : "NONE",
+      approvalNo: trimText(requestRow?.cash_receipt_approval_no, 60),
     },
     customerNote: trimText(requestRow?.customer_note, 200),
     confirmedByName: trimText(confirmedByName, 40),
@@ -331,7 +347,7 @@ export async function enqueueOrderSheetReceiptPrintJob({ orderSheetId = "" } = {
   }
 
   const { rows: paymentRows } = await pool.query(
-    `select method, amount, occurred_at
+    `select id, method, amount, approval_number, occurred_at
        from public.payments
       where order_sheet_id = $1
       order by occurred_at asc, id asc`,
@@ -385,7 +401,8 @@ export async function enqueueOrderSheetReceiptPrintJob({ orderSheetId = "" } = {
       where id = true`
   );
   const { rows: receiptRows } = await pool.query(
-    `select id, cash_receipt_requested, cash_receipt_type, cash_receipt_number
+    `select id, cash_receipt_requested, cash_receipt_type, cash_receipt_number,
+            cash_receipt_status, cash_receipt_approval_no
        from public.payment_receipts
       where order_sheet_id = $1
       order by created_at desc
@@ -414,6 +431,8 @@ export async function enqueueOrderSheetReceiptPrintJob({ orderSheetId = "" } = {
       cash_receipt_requested: receipt?.cash_receipt_requested === true,
       cash_receipt_type: receipt?.cash_receipt_type || "",
       cash_receipt_number: receipt?.cash_receipt_number || "",
+      cash_receipt_status: receipt?.cash_receipt_status || "",
+      cash_receipt_approval_no: receipt?.cash_receipt_approval_no || "",
       customer_note: requestRows[0]?.customer_note || "",
     },
     businessSnapshot: settingsRows[0] || {},

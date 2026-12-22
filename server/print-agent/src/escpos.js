@@ -4,7 +4,7 @@
 // "이미지로 그려서 GS v 0 래스터 명령으로 보내는" 방식을 씁니다.
 import { existsSync } from "node:fs";
 
-import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
+import { createCanvas, GlobalFonts, loadImage } from "@napi-rs/canvas";
 
 import { config } from "./config.js";
 
@@ -39,6 +39,7 @@ const MIN_FONT_PX = 12;
 const DARK_THRESHOLD = 160;
 
 let fontState = null;
+let logoLoadPromise = null;
 
 function firstExisting(candidates) {
   for (const candidate of candidates) {
@@ -80,6 +81,22 @@ export function ensureFonts() {
   };
 
   return fontState;
+}
+
+export function loadLogo() {
+  if (!logoLoadPromise) {
+    logoLoadPromise =
+      config.logoPath && existsSync(config.logoPath)
+        ? loadImage(config.logoPath).catch((error) => {
+            console.error(
+              `[print-agent] 로고 이미지를 읽지 못했습니다: ${error?.message || error}`
+            );
+            return null;
+          })
+        : Promise.resolve(null);
+  }
+
+  return logoLoadPromise;
 }
 
 function fontSpec(px, bold) {
@@ -146,7 +163,7 @@ function wrapText(ctx, value, maxWidth, px, bold) {
   return lines.length > 0 ? lines : [""];
 }
 
-function buildLayout(ops, widthDots) {
+function buildLayout(ops, widthDots, logoImage = null) {
   const measureCanvas = createCanvas(8, 8);
   const ctx = measureCanvas.getContext("2d");
   const contentWidth = widthDots - PADDING_X * 2;
@@ -167,6 +184,29 @@ function buildLayout(ops, widthDots) {
 
   for (const op of ops) {
     switch (op?.type) {
+      case "logo": {
+        if (!logoImage?.width || !logoImage?.height) {
+          break;
+        }
+
+        const width = Math.max(
+          32,
+          Math.min(config.logoWidthDots, contentWidth, logoImage.width)
+        );
+        const height = Math.max(1, Math.round((width * logoImage.height) / logoImage.width));
+
+        commands.push({
+          type: "logo",
+          image: logoImage,
+          x: Math.round((widthDots - width) / 2),
+          y,
+          width,
+          height,
+        });
+        y += height + 12;
+        break;
+      }
+
       case "title": {
         const px = 34;
         const lineHeight = Math.round(px * 1.35);
@@ -294,8 +334,15 @@ function drawLayout(commands, widthDots, height) {
   ctx.textBaseline = "top";
   ctx.fillStyle = "#000000";
   ctx.strokeStyle = "#000000";
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
 
   for (const command of commands) {
+    if (command.type === "logo") {
+      ctx.drawImage(command.image, command.x, command.y, command.width, command.height);
+      continue;
+    }
+
     if (command.type === "dash") {
       const right = widthDots - PADDING_X;
 
@@ -380,11 +427,15 @@ export function buildEscPos(raster, { cut = "partial", chunkRows = 1024 } = {}) 
   return Buffer.concat(parts);
 }
 
-export function renderReceiptOps(ops, { widthDots = config.widthDots, cut = config.cut } = {}) {
+export async function renderReceiptOps(
+  ops,
+  { widthDots = config.widthDots, cut = config.cut } = {}
+) {
   ensureFonts();
 
+  const logoImage = await loadLogo();
   const dotWidth = Math.max(256, Math.floor(Number(widthDots) / 8) * 8);
-  const layout = buildLayout(ops, dotWidth);
+  const layout = buildLayout(ops, dotWidth, logoImage);
   const canvas = drawLayout(layout.commands, dotWidth, layout.height);
   const raster = rasterizeCanvas(canvas);
 

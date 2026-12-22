@@ -73,4 +73,7 @@ export const config = {
   pollMs: toInt(process.env.PRINT_POLL_MS, 2500, 300, 60000),
   fontPath: String(process.env.PRINT_FONT_PATH || "").trim(),
   fontBoldPath: String(process.env.PRINT_FONT_BOLD_PATH || "").trim(),
+  logoPath: String(process.env.PRINT_LOGO_PATH || resolve(agentRoot, "assets", "logo.png")).trim(),
+  // 3인치(79mm) 용지(576dots) 기준 기본 300dots. 로고 원본이 300px 이라 1:1 출력 시 가장 선명합니다.
+  logoWidthDots: toInt(process.env.PRINT_LOGO_WIDTH_DOTS, 300, 96, 560),
 };

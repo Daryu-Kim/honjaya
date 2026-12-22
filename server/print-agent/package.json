@@ -2,7 +2,7 @@
   "name": "honjaya-print-agent",
   "version": "0.1.0",
   "private": true,
-  "description": "혼자야 영수증 프린터(Bixolon SRP-330II · 80mm ESC/POS) 출력 에이전트",
+  "description": "혼자야 영수증 프린터(Bixolon SRP-330II · 3인치(79mm) ESC/POS) 출력 에이전트",
   "type": "module",
   "engines": {
     "node": ">=20"

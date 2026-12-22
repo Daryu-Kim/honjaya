@@ -53,6 +53,7 @@ export function formatDateTime(value) {
 }
 
 function buildStoreHeader(store, ops) {
+  ops.push({ type: "logo" });
   ops.push({ type: "title", text: text(store.name, 60) || "혼자야" });
 
   const ownerName = text(store.ownerName, 40);
@@ -107,6 +108,8 @@ function buildOrderReceiptOps(payload) {
   const totals = payload.totals || {};
 
   buildStoreHeader(payload.store || {}, ops);
+  ops.push({ type: "center", text: "영수증", size: 26, bold: true });
+  ops.push({ type: "space", size: 4 });
   ops.push({ type: "divider" });
 
   const table = payload.table || {};
@@ -180,6 +183,12 @@ function buildOrderReceiptOps(payload) {
         value: formatMoney(payment?.amount),
         size: 22,
       });
+
+      const approvalNo = text(payment?.approvalNo, 40);
+
+      if (approvalNo) {
+        ops.push({ type: "kv", label: "승인번호", value: approvalNo, size: 21 });
+      }
     }
   }
 
@@ -189,6 +198,7 @@ function buildOrderReceiptOps(payload) {
     const status = text(cashReceipt.status, 20).toUpperCase() || "REQUESTED";
     const typeLabel = text(cashReceipt.typeLabel, 40);
     const number = text(cashReceipt.number, 40);
+    const approvalNo = text(cashReceipt.approvalNo, 60);
 
     ops.push({ type: "divider" });
     ops.push({
@@ -206,6 +216,10 @@ function buildOrderReceiptOps(payload) {
     if (number) {
       ops.push({ type: "kv", label: "번호", value: number, size: 22 });
     }
+
+    if (approvalNo) {
+      ops.push({ type: "kv", label: "승인번호", value: approvalNo, size: 22 });
+    }
   }
 
   const customerNote = text(payload.customerNote, 200);
@@ -215,6 +229,12 @@ function buildOrderReceiptOps(payload) {
     ops.push({ type: "note", text: `요청사항: ${customerNote}` });
   }
 
+  ops.push({ type: "divider" });
+  ops.push({ type: "center", text: "네이버 영수증 리뷰", size: 23, bold: true });
+  ops.push({
+    type: "note",
+    text: "네이버 지도·플레이스에서 영수증을 인증하고 리뷰를 남겨주세요.",
+  });
   ops.push({ type: "divider" });
   ops.push({ type: "footer", text: "감사합니다" });
 

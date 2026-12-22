@@ -19,6 +19,8 @@ create table if not exists public.payments (
   method text not null default 'CARD',
   -- 인원별 나눠내기 라벨. 예: "손님1", "홍길동"
   payer_label text not null default '',
+  -- 카드 승인번호(영수증 표시용). 비어 있으면 서버가 내부 결제번호를 대신 표시합니다.
+  approval_number text not null default '',
   guest_session_id uuid,
   employee_id text references public.employees(id) on delete set null,
   employee_name text not null default '',
@@ -35,6 +37,9 @@ create index if not exists payments_business_date_idx
 
 create index if not exists payments_occurred_at_idx
   on public.payments (occurred_at desc);
+
+alter table public.payments
+  add column if not exists approval_number text not null default '';
 
 -- 결제 금액을 주문 단위로 배분합니다 (주문별 환불/매출 분석용).
 -- 특정 주문에 묶이지 않은 금액(팁, 반올림 차액 등)은 order_id 가 null 입니다.

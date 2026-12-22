@@ -1704,6 +1704,16 @@
                 >
                   삭제
                 </button>
+                <input
+                  v-if="
+                    split.method !== 'PREPAID' && split.method !== 'GIFT_CERT'
+                  "
+                  v-model.trim="split.approvalNo"
+                  type="text"
+                  class="split-approval-input"
+                  maxlength="30"
+                  placeholder="승인번호 (선택 · 비우면 내부 결제번호 표시)"
+                />
               </div>
             </div>
 
@@ -3343,6 +3353,7 @@ function createPaymentSplit(method = "CARD", amount = 0, payerLabel = "") {
     id: `split_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     method,
     payerLabel,
+    approvalNo: "",
     prepaidPassId: "",
     giftCode: "",
     amount: Number(amount || 0),
@@ -3460,6 +3471,12 @@ function normalizePaymentSplits(paymentSplits) {
       id: split.id,
       method: split.method || "CARD",
       payerLabel: String(split.payerLabel || "").trim(),
+      approvalNo:
+        split.method === "PREPAID" || split.method === "GIFT_CERT"
+          ? ""
+          : String(split.approvalNo || "")
+              .trim()
+              .slice(0, 30),
       prepaidPassId:
         split.method === "PREPAID" ? String(split.prepaidPassId || "") : "",
       giftCode:
@@ -6242,6 +6259,9 @@ onUnmounted(() => {
 }
 .payment-edit-row.split-row .split-pass-select {
   min-width: 0;
+}
+.payment-edit-row.split-row .split-approval-input {
+  grid-column: 1 / -1;
 }
 .payment-edit-row.points-phone-row {
   grid-template-columns: minmax(0, 1fr);

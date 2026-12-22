@@ -4,7 +4,7 @@
 // 영수증을 래스터 이미지로 그린 뒤 ESC/POS 바이트로 프린터에 보냅니다.
 // 결과는 /jobs/:id/complete 로 보고합니다.
 import { config } from "./config.js";
-import { ensureFonts, renderReceiptOps } from "./escpos.js";
+import { ensureFonts, loadLogo, renderReceiptOps } from "./escpos.js";
 import { sendToPrinter } from "./printer.js";
 import { buildReceiptOps } from "./receipt.js";
 
@@ -78,7 +78,10 @@ async function request(path, body) {
 async function printJob(job) {
   const payload = { ...(job.payload || {}), kind: job.payload?.kind || job.kind };
   const ops = buildReceiptOps(payload);
-  const rendered = renderReceiptOps(ops, { widthDots: config.widthDots, cut: config.cut });
+  const rendered = await renderReceiptOps(ops, {
+    widthDots: config.widthDots,
+    cut: config.cut,
+  });
 
   await sendToPrinter(rendered.bytes);
 
@@ -147,6 +150,17 @@ async function main() {
     logError(String(error?.message || error));
     process.exitCode = 1;
     return;
+  }
+
+  const logo = await loadLogo();
+
+  if (logo) {
+    log(
+      `로고 준비 완료: ${config.logoPath} (${logo.width}x${logo.height}, ` +
+        `출력 폭 ${Math.min(config.logoWidthDots, logo.width)}dots)`
+    );
+  } else {
+    logError(`로고를 사용할 수 없어 로고 없이 출력합니다: ${config.logoPath}`);
   }
 
   let consecutiveErrors = 0;

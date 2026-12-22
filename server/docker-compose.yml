@@ -112,7 +112,7 @@ services:
     expose:
       - "4100"
 
-  # P24-2 — 영수증 프린터(Bixolon SRP-330II · 80mm ESC/POS) 출력 에이전트.
+  # P24-2 — 영수증 프린터(Bixolon SRP-330II · 3인치(79mm) ESC/POS) 출력 에이전트.
   # 기본 `docker compose up -d` 에는 포함되지 않습니다(profiles: ["print"]).
   # 매장 노트북에 프린터를 연결한 뒤 아래처럼 켜세요:
   #   docker compose --profile print up -d --build print-agent
@@ -130,6 +130,8 @@ services:
       PRINT_AGENT_TOKEN: ${PRINT_AGENT_TOKEN:-}
       PRINT_DEVICE: ${PRINT_DEVICE:-/dev/usb/lp0}
       PRINT_WIDTH_DOTS: ${PRINT_WIDTH_DOTS:-576}
+      PRINT_LOGO_PATH: ${PRINT_LOGO_PATH:-/app/assets/logo.png}
+      PRINT_LOGO_WIDTH_DOTS: ${PRINT_LOGO_WIDTH_DOTS:-300}
       PRINT_CUT: ${PRINT_CUT:-partial}
       PRINT_POLL_MS: ${PRINT_POLL_MS:-2500}
       TZ: Asia/Seoul

@@ -1,10 +1,11 @@
 # 혼자야 영수증 출력 에이전트 (print-agent)
 
 손님 결제 태블릿에서 영수증을 요청하면 `print_jobs` 에 작업이 생기고,
-이 에이전트가 매장 프린터(**Bixolon SRP-330II · 80mm ESC/POS**)로 영수증을 출력합니다.
+이 에이전트가 매장 프린터(**Bixolon SRP-330II · 3인치(79mm) ESC/POS**)로 영수증을 출력합니다.
 
 - 한글 출력을 안정적으로 하려고 텍스트 코드페이지 대신 **이미지(1비트 래스터) → `GS v 0`** 방식으로 보냅니다.
 - 글꼴은 컨테이너 이미지에 들어 있는 **나눔고딕(fonts-nanum)** 을 씁니다. 호스트 PC 에 한글 글꼴을 설치할 필요가 없습니다.
+- 매장 로고는 `assets/logo.png` 를 이미지 상단에 인쇄합니다. 로고 파일은 1비트 흑백으로 미리 processed 되어 선명하게 출력됩니다.
 - 기본 `docker compose up -d --build` 에는 포함되지 않습니다(`profiles: ["print"]`). 프린터를 붙인 매장 노트북에서만 켜면 됩니다.
 
 ## 1. 준비 (매장 노트북 · Ubuntu)
@@ -55,6 +56,7 @@
    ```
    [print-agent] 시작: API=http://api:3000, 출력=/dev/usb/lp0, 폭=576dots, 절단=partial, 주기=2500ms
    [print-agent] 한글 글꼴 준비 완료: /usr/share/fonts/truetype/nanum/NanumGothic.ttf / 굵게: .../NanumGothicBold.ttf
+   [print-agent] 로고 준비 완료: /app/assets/logo.png (300x403, 출력 폭 300dots)
    ```
 
 6. 관리자 페이지 → **결제 태블릿**(`/admin/pay-display`) → **영수증 출력** → **테스트 출력** 버튼으로 한 장 찍어 봅니다.
@@ -76,7 +78,9 @@
 | `PRINT_AGENT_API_KEY` | `${ANON_KEY}` | api 의 `apikey` 헤더 인증 값 |
 | `PRINT_AGENT_TOKEN` | `${PRINT_AGENT_TOKEN}` | 에이전트 인증 토큰(필수) |
 | `PRINT_DEVICE` | `/dev/usb/lp0` | USB 프린터 장치 경로 |
-| `PRINT_WIDTH_DOTS` | `576` | 가로 도트 수(80mm 기본). 글자가 잘리면 `512` 로 낮춰 보세요 |
+| `PRINT_WIDTH_DOTS` | `576` | 가로 도트 수(3인치 79mm 기본). 글자가 잘리면 `512` 로 낮춰 보세요 |
+| `PRINT_LOGO_PATH` | `/app/assets/logo.png` | 영수증 상단 로고 이미지 경로(비우면 로고 없이 출력) |
+| `PRINT_LOGO_WIDTH_DOTS` | `300` | 로고 출력 가로 폭(도트, 96~560). 300이면 약 37.5mm |
 | `PRINT_CUT` | `partial` | 용지 절단: `partial`(부분) / `full`(전체) / `none`(안 함) |
 | `PRINT_POLL_MS` | `2500` | 대기 작업 확인 주기(ms) |
 | `PRINT_COMMAND` | (비움) | 지정하면 장치 대신 셸 명령의 stdin 으로 ESC/POS 바이트를 넘깁니다(로컬 테스트용) |
@@ -90,6 +94,7 @@
 | 로그에 `api 요청 실패: ... 401` / `503` | api 와 print-agent 의 `PRINT_AGENT_TOKEN` 이 같은지 확인 후 둘 다 재시작 |
 | `프린터 장치(/dev/usb/lp0)를 열지 못했어요` | USB 연결, `ls -l /dev/usb/lp0`, `modprobe usblp`, `ipp-usb` 종료 여부 |
 | 글자가 좌우로 잘림 | `.env` 의 `PRINT_WIDTH_DOTS=512` 후 print-agent 재시작 |
+| 로고가 인쇄되지 않음 | `assets/logo.png` 포함 여부와 `PRINT_LOGO_PATH` 확인 후 이미지 재빌드 |
 | 출력이 되는데 한글이 네모(□)로 나옴 | 이미지 재빌드(`docker compose --profile print build --no-cache print-agent`) 후 재시작 |
 | 프린터가 용지를 자르지 않음 | `PRINT_CUT=full` 또는 `none` 으로 바꿔 확인 |
 | 계속 `PENDING` 으로만 남음 | print-agent 가 켜져 있는지(`docker compose ps`), 토큰이 설정되어 있는지 확인 |
