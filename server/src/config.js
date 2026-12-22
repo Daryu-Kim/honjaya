@@ -90,6 +90,10 @@ export const config = {
     internalToken: String(process.env.BOT_INTERNAL_TOKEN || "").trim(),
     timeoutMs: Number(process.env.BOT_TIMEOUT_MS || 15000),
   },
+  // P24-2 — 영수증 출력 에이전트(print-agent). 토큰이 비어 있으면 에이전트 API 를 503 으로 막습니다.
+  print: {
+    agentToken: String(process.env.PRINT_AGENT_TOKEN || "").trim(),
+  },
   // P14 — ARC SAFETY. 증빙 파일은 로컬 볼륨(백업에 포함)에 둡니다.
   arc: {
     filesDir: resolve(serverRoot, String(process.env.ARC_FILES_DIR || "arc-files").trim()),

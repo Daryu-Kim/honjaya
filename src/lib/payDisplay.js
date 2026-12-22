@@ -67,3 +67,32 @@ export async function revokePayDisplayDevice(deviceId) {
     {}
   );
 }
+
+// P24-2 — 영수증 출력 작업(print_jobs) · 매장 프린터 에이전트.
+export async function fetchPrintJobs(limit = 30) {
+  const data = await apiGet(
+    `/api/print-jobs?limit=${encodeURIComponent(limit)}`
+  );
+  return Array.isArray(data?.jobs) ? data.jobs : [];
+}
+
+export async function retryPrintJob(jobId) {
+  const data = await apiPost(
+    `/api/print-jobs/${encodeURIComponent(jobId)}/retry`,
+    {}
+  );
+  return data?.job || null;
+}
+
+export async function cancelPrintJob(jobId) {
+  const data = await apiPost(
+    `/api/print-jobs/${encodeURIComponent(jobId)}/cancel`,
+    {}
+  );
+  return data?.job || null;
+}
+
+export async function createTestPrintJob() {
+  const data = await apiPost("/api/print-jobs/test", {});
+  return data?.job || null;
+}

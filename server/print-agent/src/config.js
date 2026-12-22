@@ -1,0 +1,76 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const agentRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+// 로컬 실행 편의용: server/print-agent/.env 가 있으면 읽어 process.env 를 채웁니다.
+// 컨테이너에서는 docker compose 가 환경변수를 직접 넘기므로 .env 가 없어도 됩니다.
+function loadEnvFile() {
+  const file = process.env.ENV_FILE || resolve(agentRoot, ".env");
+
+  if (!existsSync(file)) {
+    return;
+  }
+
+  for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
+    const trimmed = line.trim();
+
+    if (!trimmed || trimmed.startsWith("#")) {
+      continue;
+    }
+
+    const separator = trimmed.indexOf("=");
+
+    if (separator <= 0) {
+      continue;
+    }
+
+    const key = trimmed.slice(0, separator).trim();
+    const value = trimmed
+      .slice(separator + 1)
+      .trim()
+      .replace(/^['"]|['"]$/g, "");
+
+    if (process.env[key] === undefined) {
+      process.env[key] = value;
+    }
+  }
+}
+
+loadEnvFile();
+
+function toInt(value, fallback, min, max) {
+  const parsed = Number(value);
+
+  if (!Number.isFinite(parsed)) {
+    return fallback;
+  }
+
+  return Math.min(Math.max(Math.trunc(parsed), min), max);
+}
+
+function toCutMode(value) {
+  const mode = String(value || "partial")
+    .trim()
+    .toLowerCase();
+
+  return ["partial", "full", "none"].includes(mode) ? mode : "partial";
+}
+
+export const config = {
+  apiUrl: String(process.env.PRINT_AGENT_API_URL || "http://127.0.0.1:3000")
+    .trim()
+    .replace(/\/+$/, ""),
+  // api 의 onRequest 인증(apikey 헤더)을 통과하기 위한 값. ANON_KEY 를 그대로 넘깁니다.
+  apiKey: String(process.env.PRINT_AGENT_API_KEY || "").trim(),
+  token: String(process.env.PRINT_AGENT_TOKEN || "").trim(),
+  device: String(process.env.PRINT_DEVICE || "/dev/usb/lp0").trim(),
+  // 지정하면 장치 파일 대신 셸 명령으로 ESC/POS 바이트를 stdin 에 넘깁니다(테스트용).
+  command: String(process.env.PRINT_COMMAND || "").trim(),
+  widthDots: toInt(process.env.PRINT_WIDTH_DOTS, 576, 256, 832),
+  cut: toCutMode(process.env.PRINT_CUT),
+  pollMs: toInt(process.env.PRINT_POLL_MS, 2500, 300, 60000),
+  fontPath: String(process.env.PRINT_FONT_PATH || "").trim(),
+  fontBoldPath: String(process.env.PRINT_FONT_BOLD_PATH || "").trim(),
+};

@@ -857,6 +857,28 @@ sudo systemctl enable --now honjaya-deploy.timer
 
 ---
 
+## 영수증 프린터 (print-agent) · P24-2
+
+손님 결제 태블릿에서 요청한 영수증은 매장 노트북에 USB 로 연결한 **Bixolon SRP-330II** 에서 출력됩니다.
+자세한 내용은 [`server/print-agent/README.md`](../print-agent/README.md) 를 참고하세요. 요약:
+
+```bash
+cd /opt/honjaya/server
+# .env 에 한 번만 추가
+echo "PRINT_AGENT_TOKEN=$(openssl rand -hex 32)" >> .env
+echo "PRINT_DEVICE=/dev/usb/lp0" >> .env
+sudo modprobe usblp                 # /dev/usb/lp0 생성 (재부팅 유지: /etc/modules-load.d/usblp.conf)
+docker compose up -d --build        # api 에 토큰 반영
+docker compose --profile print up -d --build print-agent
+docker compose logs -f print-agent
+```
+
+- `print-agent` 는 `profiles: ["print"]` 라서 자동 배포(`docker compose up -d --build`)가 **건드리지 않습니다.** print-agent 코드가 바뀌면 위 마지막 명령을 직접 실행하세요.
+- 관리자 페이지(결제 태블릿) → **영수증 출력** → **테스트 출력** 으로 연결을 확인합니다.
+- 글자가 잘리면 `.env` 의 `PRINT_WIDTH_DOTS=512` 로 낮춥니다.
+
+---
+
 ## 트러블슈팅
 
 | 증상 | 원인 / 해결 |
@@ -875,6 +897,9 @@ sudo systemctl enable --now honjaya-deploy.timer
 | `apt` 가 IPv6 주소만 시도하며 `101: Network is unreachable` | IPv4 주소/기본 경로 없음 → `ip -4 a`, `ip -4 route` 확인 후 DHCP 복구(`sudo dhclient -4 <인터페이스>` 또는 netplan `dhcp4: true`). 함께 나오는 `no longer has a Release file` 는 연결 실패의 부산물입니다 |
 | `import` 실행 시 `executable file not found` | `docker compose run` 뒤 인자가 서비스 `command` 를 대체함 → 7단계의 전체 명령 사용 |
 | `pnpm` 관련 빌드 오류 (Vercel) | 로컬과 동일하게 pnpm 10 필요 → Vercel 프로젝트의 `Install Command`/`PNPM_VERSION` 확인 |
+| 영수증이 안 나오고 `대기 중` 으로 남음 | print-agent 가 꺼져 있음 → `docker compose --profile print up -d --build print-agent`, `docker compose logs print-agent` |
+| print-agent 로그 `401` / `503` | api 와 print-agent 의 `PRINT_AGENT_TOKEN` 불일치 → `.env` 확인 후 둘 다 재시작 |
+| `프린터 장치(/dev/usb/lp0)를 열지 못했어요` | `ls -l /dev/usb/lp0`, `sudo modprobe usblp`, `ipp-usb` 서비스 종료 여부 확인 |
 
 자주 쓰는 명령:
 

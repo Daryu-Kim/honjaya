@@ -56,6 +56,8 @@ services:
       CONTRACT_KEY_FILE: ${CONTRACT_KEY_FILE:-/app/secure-keys/contract-field.key}
       # 기동할 때 스키마를 한 번 확인·적용합니다(멱등). 끄려면 AUTO_SCHEMA=0 으로 실행하세요.
       AUTO_SCHEMA: ${AUTO_SCHEMA:-1}
+      # P24-2 — 영수증 출력 에이전트(print-agent) 인증 토큰. 비어 있으면 /api/print-agent 가 503 으로 막힙니다.
+      PRINT_AGENT_TOKEN: ${PRINT_AGENT_TOKEN:-}
     volumes:
       # P14 — 증빙 사진·영수증·서명본. 호스트 server/arc-files 에 남기므로 봇이 /src 로 읽어
       # 05:00 서버 번들 백업에 함께 담깁니다(이름을 backups/csv 로 바꾸면 백업에서 제외됩니다).
@@ -109,6 +111,30 @@ services:
       - ../:/src:ro
     expose:
       - "4100"
+
+  # P24-2 — 영수증 프린터(Bixolon SRP-330II · 80mm ESC/POS) 출력 에이전트.
+  # 기본 `docker compose up -d` 에는 포함되지 않습니다(profiles: ["print"]).
+  # 매장 노트북에 프린터를 연결한 뒤 아래처럼 켜세요:
+  #   docker compose --profile print up -d --build print-agent
+  # 자세한 준비 과정은 server/print-agent/README.md 를 참고하세요.
+  print-agent:
+    build: ./print-agent
+    profiles: ["print"]
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      PRINT_AGENT_API_URL: http://api:3000
+      # api 의 onRequest 인증(apikey 헤더)을 통과해야 하므로 ANON_KEY 를 같이 넘깁니다.
+      PRINT_AGENT_API_KEY: ${ANON_KEY:-}
+      PRINT_AGENT_TOKEN: ${PRINT_AGENT_TOKEN:-}
+      PRINT_DEVICE: ${PRINT_DEVICE:-/dev/usb/lp0}
+      PRINT_WIDTH_DOTS: ${PRINT_WIDTH_DOTS:-576}
+      PRINT_CUT: ${PRINT_CUT:-partial}
+      PRINT_POLL_MS: ${PRINT_POLL_MS:-2500}
+      TZ: Asia/Seoul
+    devices:
+      - "${PRINT_DEVICE:-/dev/usb/lp0}:${PRINT_DEVICE:-/dev/usb/lp0}"
 
   # 최초 1회 스키마 적용: docker compose run --rm migrate
   migrate:

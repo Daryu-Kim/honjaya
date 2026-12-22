@@ -151,6 +151,130 @@
 
       <p v-if="revokeError" class="state-error">{{ revokeError }}</p>
     </section>
+
+    <section class="tool-panel">
+      <div class="panel-head">
+        <div>
+          <h2>영수증 출력</h2>
+          <p class="panel-desc">
+            손님 태블릿에서 영수증을 요청하면 출력 작업이 만들어지고, 매장
+            프린터(Bixolon SRP-330II)에 연결된 print-agent 가 자동으로 출력해요.
+            출력에 실패한 작업은 여기서 다시 출력할 수 있어요.
+          </p>
+        </div>
+
+        <div class="panel-actions">
+          <button
+            type="button"
+            class="ghost-button"
+            :disabled="isLoadingPrintJobs"
+            @click="loadPrintJobs()"
+          >
+            새로고침
+          </button>
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="!canManage || isTestingPrint"
+            @click="createTestPrint"
+          >
+            {{ isTestingPrint ? "요청 중..." : "테스트 출력" }}
+          </button>
+        </div>
+      </div>
+
+      <p v-if="!canManage" class="panel-hint">
+        테스트 출력·다시 출력·취소는 '결제 처리(payment.manage)' 권한이 있는
+        직원만 할 수 있어요.
+      </p>
+
+      <p v-if="printTestMessage" class="panel-hint print-test-message">
+        {{ printTestMessage }}
+      </p>
+
+      <p v-if="printJobsError" class="state-box">
+        {{ printJobsError }}
+        <button type="button" class="state-retry" @click="loadPrintJobs()">
+          다시 시도
+        </button>
+      </p>
+      <p v-else-if="isLoadingPrintJobs" class="state-box">
+        영수증 출력 작업을 불러오는 중이에요.
+      </p>
+      <p v-else-if="!printJobs.length" class="state-box">
+        아직 영수증 출력 작업이 없어요. 위의 '테스트 출력'으로 프린터 연결을
+        확인해 보세요.
+      </p>
+
+      <ul v-else class="device-list">
+        <li
+          v-for="job in printJobs"
+          :key="job.id"
+          class="device-card"
+          :class="{ revoked: job.status === 'CANCELED' }"
+        >
+          <div class="device-card-main">
+            <div class="device-title-row">
+              <strong class="device-label">{{ printJobTitle(job) }}</strong>
+              <span
+                class="device-status"
+                :class="printJobStatusClass(job.status)"
+              >
+                {{ printJobStatusLabel(job.status) }}
+              </span>
+            </div>
+
+            <dl class="device-meta">
+              <div>
+                <dt>접수 시각</dt>
+                <dd>{{ formatDateTime(job.createdAt) }}</dd>
+              </div>
+              <div v-if="job.printedAt">
+                <dt>출력 완료</dt>
+                <dd>{{ formatDateTime(job.printedAt) }}</dd>
+              </div>
+              <div v-if="job.kind !== 'TEST' && job.totalAmount > 0">
+                <dt>결제 금액</dt>
+                <dd>{{ formatAmount(job.totalAmount) }}</dd>
+              </div>
+              <div v-if="job.kind !== 'TEST' && job.itemCount > 0">
+                <dt>품목 수</dt>
+                <dd>{{ job.itemCount }}개</dd>
+              </div>
+              <div>
+                <dt>시도 횟수</dt>
+                <dd>{{ job.attempts }}회</dd>
+              </div>
+              <div v-if="job.lastError" class="device-agent print-job-error">
+                <dt>실패 사유</dt>
+                <dd>{{ job.lastError }}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <button
+            v-if="job.status === 'FAILED'"
+            type="button"
+            class="ghost-button"
+            :disabled="!canManage || busyJobId === job.id"
+            @click="retryJob(job)"
+          >
+            {{ busyJobId === job.id ? "요청 중..." : "다시 출력" }}
+          </button>
+          <button
+            v-else-if="job.status === 'PENDING'"
+            type="button"
+            class="danger-button"
+            :disabled="!canManage || busyJobId === job.id"
+            @click="cancelJob(job)"
+          >
+            {{ busyJobId === job.id ? "취소 중..." : "취소" }}
+          </button>
+        </li>
+      </ul>
+
+      <p v-if="printActionError" class="state-error">{{ printActionError }}</p>
+    </section>
   </div>
 </template>
 
@@ -158,20 +282,48 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { hasPermission } from "@/lib/staffAuth.js";
 import { resolvePublicOrigin } from "@/lib/seatQr";
+import { subscribeTable } from "@/lib/supabase";
 import {
+  cancelPrintJob,
   createPayDisplayPairingCode,
+  createTestPrintJob,
   fetchPayDisplayDevices,
+  fetchPrintJobs,
+  retryPrintJob,
   revokePayDisplayDevice,
 } from "@/lib/payDisplay";
 
 const PAGE_TITLE = "혼자야 손님 결제 태블릿";
 const PAIRING_CODE_TTL_MS = 5 * 60 * 1000;
+const PRINT_JOBS_POLL_MS = 15000;
+const PRINT_JOB_STATUS_LABELS = {
+  PENDING: "대기 중",
+  PRINTING: "출력 중",
+  PRINTED: "출력 완료",
+  FAILED: "출력 실패",
+  CANCELED: "취소됨",
+};
+const PRINT_JOB_STATUS_CLASSES = {
+  PENDING: "pending",
+  PRINTING: "printing",
+  PRINTED: "printed",
+  FAILED: "failed",
+  CANCELED: "canceled",
+};
 
 const devices = ref([]);
 const isLoadingDevices = ref(true);
 const devicesError = ref("");
 const revokingId = ref("");
 const revokeError = ref("");
+
+const printJobs = ref([]);
+const isLoadingPrintJobs = ref(true);
+const printJobsError = ref("");
+const busyJobId = ref("");
+const printActionError = ref("");
+const isTestingPrint = ref(false);
+const printTestMessage = ref("");
 
 const pairing = ref({
   state: "idle",
@@ -187,6 +339,8 @@ const payPageUrl = computed(() => `${resolvePublicOrigin()}/pay`);
 
 let previousTitle = "";
 let expiryTimer = null;
+let printJobsUnsubscribe = null;
+let skipPrintJobsStreamReload = true;
 
 function formatDateTime(value) {
   if (!value) return "-";
@@ -316,15 +470,137 @@ async function revokeDevice(device) {
   }
 }
 
+function formatAmount(value) {
+  const amount = Number(value);
+
+  if (!Number.isFinite(amount)) return "-";
+
+  return `${amount.toLocaleString("ko-KR")}원`;
+}
+
+function printJobTitle(job) {
+  if (job?.kind === "TEST") return "테스트 출력";
+
+  return `${job?.tableLabel || "테이블"} 영수증`;
+}
+
+function printJobStatusLabel(status) {
+  return PRINT_JOB_STATUS_LABELS[status] || status || "-";
+}
+
+function printJobStatusClass(status) {
+  return PRINT_JOB_STATUS_CLASSES[status] || "";
+}
+
+async function loadPrintJobs({ silent = false } = {}) {
+  if (!silent) {
+    isLoadingPrintJobs.value = true;
+    printJobsError.value = "";
+  }
+
+  try {
+    printJobs.value = await fetchPrintJobs();
+    printJobsError.value = "";
+  } catch (error) {
+    console.error("영수증 출력 작업 조회 실패:", error);
+
+    if (!silent) {
+      printJobs.value = [];
+      printJobsError.value =
+        error?.message || "영수증 출력 작업을 불러오지 못했어요.";
+    }
+  } finally {
+    isLoadingPrintJobs.value = false;
+  }
+}
+
+async function retryJob(job) {
+  if (!canManage.value || !job?.id || busyJobId.value) return;
+
+  busyJobId.value = job.id;
+  printActionError.value = "";
+  printTestMessage.value = "";
+
+  try {
+    await retryPrintJob(job.id);
+    await loadPrintJobs({ silent: true });
+  } catch (error) {
+    console.error("영수증 다시 출력 실패:", error);
+    printActionError.value = error?.message || "다시 출력을 요청하지 못했어요.";
+  } finally {
+    busyJobId.value = "";
+  }
+}
+
+async function cancelJob(job) {
+  if (!canManage.value || !job?.id || busyJobId.value) return;
+
+  if (!window.confirm("대기 중인 영수증 출력을 취소할까요?")) return;
+
+  busyJobId.value = job.id;
+  printActionError.value = "";
+  printTestMessage.value = "";
+
+  try {
+    await cancelPrintJob(job.id);
+    await loadPrintJobs({ silent: true });
+  } catch (error) {
+    console.error("영수증 출력 취소 실패:", error);
+    printActionError.value = error?.message || "출력 작업을 취소하지 못했어요.";
+  } finally {
+    busyJobId.value = "";
+  }
+}
+
+async function createTestPrint() {
+  if (!canManage.value || isTestingPrint.value) return;
+
+  isTestingPrint.value = true;
+  printActionError.value = "";
+  printTestMessage.value = "";
+
+  try {
+    await createTestPrintJob();
+    printTestMessage.value =
+      "테스트 출력을 요청했어요. 매장 프린터에서 영수증이 나오는지 확인해 주세요.";
+    await loadPrintJobs({ silent: true });
+  } catch (error) {
+    console.error("영수증 테스트 출력 실패:", error);
+    printActionError.value =
+      error?.message || "테스트 출력을 요청하지 못했어요.";
+  } finally {
+    isTestingPrint.value = false;
+  }
+}
+
 onMounted(() => {
   previousTitle = document.title;
   document.title = PAGE_TITLE;
   loadDevices();
+  loadPrintJobs();
+
+  printJobsUnsubscribe = subscribeTable(
+    "print_jobs",
+    () => {
+      if (skipPrintJobsStreamReload) {
+        skipPrintJobsStreamReload = false;
+        return;
+      }
+
+      loadPrintJobs({ silent: true });
+    },
+    { pollMs: PRINT_JOBS_POLL_MS }
+  );
 });
 
 onBeforeUnmount(() => {
   document.title = previousTitle;
   clearExpiryTimer();
+
+  if (printJobsUnsubscribe) {
+    printJobsUnsubscribe();
+    printJobsUnsubscribe = null;
+  }
 });
 </script>
 
@@ -468,6 +744,18 @@ onBeforeUnmount(() => {
   color: rgba(255, 255, 255, 0.52);
 }
 
+.print-test-message {
+  color: #86efac;
+  font-weight: 700;
+}
+
+.panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .pairing-result {
   display: flex;
   flex-wrap: wrap;
@@ -584,6 +872,36 @@ onBeforeUnmount(() => {
     background: rgba(252, 165, 165, 0.1);
     color: #fecaca;
   }
+
+  &.pending {
+    border-color: rgba(148, 163, 184, 0.4);
+    background: rgba(148, 163, 184, 0.14);
+    color: #e2e8f0;
+  }
+
+  &.printing {
+    border-color: rgba(212, 175, 106, 0.5);
+    background: rgba(212, 175, 106, 0.16);
+    color: #f1d18f;
+  }
+
+  &.printed {
+    border-color: rgba(74, 222, 128, 0.45);
+    background: rgba(74, 222, 128, 0.12);
+    color: #86efac;
+  }
+
+  &.failed {
+    border-color: rgba(252, 165, 165, 0.4);
+    background: rgba(252, 165, 165, 0.12);
+    color: #fecaca;
+  }
+
+  &.canceled {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.5);
+  }
 }
 
 .device-meta {
@@ -621,6 +939,10 @@ onBeforeUnmount(() => {
     font-size: 12px;
     color: rgba(255, 255, 255, 0.55);
   }
+}
+
+.print-job-error dd {
+  color: #fecaca;
 }
 
 .danger-button {

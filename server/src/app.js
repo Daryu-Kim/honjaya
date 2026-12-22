@@ -20,6 +20,7 @@ import { registerPayDisplayRoutes } from "./routes/api/payDisplay.js";
 import { registerPaymentRoutes } from "./routes/api/payments.js";
 import { registerPointRoutes } from "./routes/api/points.js";
 import { registerPrepaidRoutes } from "./routes/api/prepaid.js";
+import { registerPrintRoutes } from "./routes/api/printJobs.js";
 import { registerQuestRoutes } from "./routes/api/quests.js";
 import { registerShopRoutes } from "./routes/api/shop.js";
 import { registerStaffAuthRoutes } from "./routes/api/staffAuth.js";
@@ -214,6 +215,8 @@ export async function buildApp(options = {}) {
       "/api/admin/employees",
       "/api/payments",
       "/api/pay-display",
+      "/api/print-jobs",
+      "/api/print-agent",
       "/api/points",
       "/api/prepaid",
       "/api/gifts",
@@ -238,6 +241,7 @@ export async function buildApp(options = {}) {
   registerAdminRoutes(app);
   registerPaymentRoutes(app);
   registerPayDisplayRoutes(app);
+  registerPrintRoutes(app);
   registerPointRoutes(app);
   registerPrepaidRoutes(app);
   registerGiftRoutes(app);
