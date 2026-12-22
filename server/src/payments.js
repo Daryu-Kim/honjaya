@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 
 import { revokeGuestSessionsForSheet } from "./auth/guestSessions.js";
 import { toBusinessDate } from "./businessDay.js";
+import { autoIssueCashReceipts } from "./cashReceipts.js";
 import { redeemCouponsForPayment } from "./coupons.js";
 import { grantMarketingConsent } from "./crm.js";
 import { pool } from "./db.js";
@@ -741,6 +742,8 @@ export async function recordPayment({
     });
 
     let closed = false;
+    // 현금영수증 요청이 있는 결제 영수증 id. 커밋 후 자동 발급(P24-3)에 씁니다.
+    const cashReceiptIds = [];
 
     if (remainingAfter <= 0 && close !== false) {
       await client.query(
@@ -839,6 +842,10 @@ export async function recordPayment({
           );
           const receiptRow = insertedReceipts[0] || null;
 
+          if (cashReceiptRequested && receiptRow) {
+            cashReceiptIds.push(receiptRow.id);
+          }
+
           // 손님이 영수증을 요청한 경우에만 출력 작업을 만듭니다.
           // (프린터·에이전트가 없는 매장에서는 PENDING 으로 남고, 관리자 화면에서 취소할 수 있어요.)
           if (requestRow.receipt_requested === true && receiptRow) {
@@ -874,6 +881,11 @@ export async function recordPayment({
     }
 
     await client.query("commit");
+
+    if (cashReceiptIds.length > 0) {
+      // 대행사가 설정된 경우에만 실제 발급을 시도합니다(미설정이면 REQUESTED 로 남음).
+      await autoIssueCashReceipts(cashReceiptIds, { log });
+    }
 
     if (closed) {
       try {

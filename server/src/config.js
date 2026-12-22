@@ -94,6 +94,14 @@ export const config = {
   print: {
     agentToken: String(process.env.PRINT_AGENT_TOKEN || "").trim(),
   },
+  // P24-3 — 현금영수증 발급 대행사. provider 가 none(기본)이면 자동 발급 없이 요청만 기록합니다.
+  cashReceipt: {
+    provider: String(process.env.CASH_RECEIPT_PROVIDER || "none").trim().toLowerCase(),
+    apiBaseUrl: String(process.env.CASH_RECEIPT_API_BASE_URL || "").trim(),
+    apiKey: String(process.env.CASH_RECEIPT_API_KEY || "").trim(),
+    apiSecret: String(process.env.CASH_RECEIPT_API_SECRET || "").trim(),
+    merchantId: String(process.env.CASH_RECEIPT_MERCHANT_ID || "").trim(),
+  },
   // P14 — ARC SAFETY. 증빙 파일은 로컬 볼륨(백업에 포함)에 둡니다.
   arc: {
     filesDir: resolve(serverRoot, String(process.env.ARC_FILES_DIR || "arc-files").trim()),

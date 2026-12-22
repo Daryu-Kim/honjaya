@@ -879,6 +879,19 @@ docker compose logs -f print-agent
 
 ---
 
+## 현금영수증 발급 · P24-3
+
+손님 결제 태블릿에서 현금영수증을 요청하면 결제 확정 시 `payment_receipts` 행이 `REQUESTED` 로 저장되고, 관리자 페이지(결제 태블릿) → **현금영수증** 패널에 나타납니다.
+
+- 기본값 `CASH_RECEIPT_PROVIDER=none` 은 **발급 대행사 없이 골격만** 동작하는 상태입니다. 자동 발급은 하지 않고, 직원이 직접 발급받은 승인번호를 **수동 발급 기록** 으로 남기면 `ISSUED` 로 바뀝니다.
+- 실제 자동 발급을 붙이려면:
+  1. `server/.env` 에 `CASH_RECEIPT_PROVIDER`, `CASH_RECEIPT_API_KEY` 등 키를 넣습니다(`server/.env.example` P24-3 항목 참고).
+  2. `server/src/cashReceipts.js` 의 `PROVIDER_DRIVERS` 에 같은 이름의 드라이버(`{ issue }`)를 등록합니다.
+  3. `docker compose up -d --build` 로 api 를 재시작합니다. 대행사가 연동되면 결제 직후 자동 발급되고, 실패한 건은 관리자 화면의 **다시 발급** 으로 재시도할 수 있습니다.
+- DB 스키마 변경은 없습니다(`payment_receipts.cash_receipt_*` 컬럼은 P24-1 에서 이미 생성됨).
+
+---
+
 ## 트러블슈팅
 
 | 증상 | 원인 / 해결 |

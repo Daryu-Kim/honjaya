@@ -275,6 +275,178 @@
 
       <p v-if="printActionError" class="state-error">{{ printActionError }}</p>
     </section>
+
+    <section class="tool-panel">
+      <div class="panel-head">
+        <div>
+          <h2>현금영수증</h2>
+          <p class="panel-desc">
+            손님 태블릿에서 현금영수증을 요청한 결제 목록이에요. 발급 대행사가
+            연동되면 결제 직후 자동으로 발급되고, 아직 연동 전이면 직접 발급받은
+            승인번호를 여기에 기록할 수 있어요.
+          </p>
+        </div>
+
+        <div class="panel-actions">
+          <button
+            type="button"
+            class="ghost-button"
+            :disabled="isLoadingCashReceipts"
+            @click="loadCashReceipts()"
+          >
+            새로고침
+          </button>
+        </div>
+      </div>
+
+      <p class="panel-hint">
+        <template v-if="cashReceiptProvider.ready">
+          발급 대행사({{ cashReceiptProvider.name }})가 연동되어 있어요. 결제
+          직후 자동 발급되고, 실패한 건은 '다시 발급'으로 재시도할 수 있어요.
+        </template>
+        <template v-else>
+          발급 대행사가 아직 설정되지 않았어요. 손님 요청은 '발급 대기'로 남고,
+          직접 발급받은 승인번호를 기록하면 '발급 완료'로 바뀌어요.
+        </template>
+      </p>
+
+      <p v-if="!canManage" class="panel-hint">
+        수동 발급 기록·다시 발급은 '결제 처리(payment.manage)' 권한이 있는
+        직원만 할 수 있어요.
+      </p>
+
+      <p v-if="cashReceiptMessage" class="panel-hint print-test-message">
+        {{ cashReceiptMessage }}
+      </p>
+
+      <p v-if="cashReceiptsError" class="state-box">
+        {{ cashReceiptsError }}
+        <button type="button" class="state-retry" @click="loadCashReceipts()">
+          다시 시도
+        </button>
+      </p>
+      <p v-else-if="isLoadingCashReceipts" class="state-box">
+        현금영수증 요청을 불러오는 중이에요.
+      </p>
+      <p v-else-if="!cashReceipts.length" class="state-box">
+        아직 현금영수증을 요청한 결제가 없어요.
+      </p>
+
+      <ul v-else class="device-list">
+        <li
+          v-for="receipt in cashReceipts"
+          :key="receipt.id"
+          class="device-card"
+        >
+          <div class="device-card-main">
+            <div class="device-title-row">
+              <strong class="device-label">{{
+                cashReceiptTitle(receipt)
+              }}</strong>
+              <span
+                class="device-status"
+                :class="cashReceiptStatusClass(receipt.status)"
+              >
+                {{ receipt.statusLabel || receipt.status || "-" }}
+              </span>
+            </div>
+
+            <dl class="device-meta">
+              <div>
+                <dt>요청 시각</dt>
+                <dd>{{ formatDateTime(receipt.createdAt) }}</dd>
+              </div>
+              <div>
+                <dt>결제 금액</dt>
+                <dd>{{ formatAmount(receipt.amount) }}</dd>
+              </div>
+              <div>
+                <dt>구분</dt>
+                <dd>{{ receipt.cashReceiptTypeLabel || "-" }}</dd>
+              </div>
+              <div>
+                <dt>번호</dt>
+                <dd>{{ receipt.cashReceiptNumber || "-" }}</dd>
+              </div>
+              <div v-if="receipt.issuedAt">
+                <dt>발급 시각</dt>
+                <dd>{{ formatDateTime(receipt.issuedAt) }}</dd>
+              </div>
+              <div v-if="receipt.approvalNo">
+                <dt>승인번호</dt>
+                <dd>{{ receipt.approvalNo }}</dd>
+              </div>
+              <div v-if="receipt.providerLabel">
+                <dt>발급 방식</dt>
+                <dd>{{ receipt.providerLabel }}</dd>
+              </div>
+              <div v-if="receipt.error" class="device-agent print-job-error">
+                <dt>실패 사유</dt>
+                <dd>{{ receipt.error }}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div
+            v-if="receipt.status !== 'ISSUED' && canManage"
+            class="cash-receipt-actions"
+          >
+            <button
+              v-if="cashReceiptProvider.ready"
+              type="button"
+              class="ghost-button"
+              :disabled="busyReceiptId === receipt.id"
+              @click="retryCashReceiptAction(receipt)"
+            >
+              {{ busyReceiptId === receipt.id ? "발급 중..." : "다시 발급" }}
+            </button>
+            <button
+              type="button"
+              class="ghost-button"
+              :disabled="busyReceiptId === receipt.id"
+              @click="openManualIssue(receipt)"
+            >
+              수동 발급 기록
+            </button>
+          </div>
+
+          <form
+            v-if="manualIssueReceiptId === receipt.id"
+            class="manual-issue-form"
+            @submit.prevent="submitManualIssue(receipt)"
+          >
+            <input
+              v-model="manualApprovalNo"
+              type="text"
+              class="manual-issue-input"
+              placeholder="승인번호 (예: 20241222-0001234)"
+              maxlength="30"
+              autocomplete="off"
+              :disabled="busyReceiptId === receipt.id"
+            />
+            <button
+              type="submit"
+              class="primary-button"
+              :disabled="busyReceiptId === receipt.id"
+            >
+              {{ busyReceiptId === receipt.id ? "저장 중..." : "발급 기록" }}
+            </button>
+            <button
+              type="button"
+              class="ghost-button"
+              :disabled="busyReceiptId === receipt.id"
+              @click="closeManualIssue"
+            >
+              취소
+            </button>
+          </form>
+        </li>
+      </ul>
+
+      <p v-if="cashReceiptActionError" class="state-error">
+        {{ cashReceiptActionError }}
+      </p>
+    </section>
   </div>
 </template>
 
@@ -292,10 +464,21 @@ import {
   retryPrintJob,
   revokePayDisplayDevice,
 } from "@/lib/payDisplay";
+import {
+  fetchCashReceipts,
+  manualIssueCashReceipt,
+  retryCashReceipt,
+} from "@/lib/cashReceipts";
 
 const PAGE_TITLE = "혼자야 손님 결제 태블릿";
 const PAIRING_CODE_TTL_MS = 5 * 60 * 1000;
 const PRINT_JOBS_POLL_MS = 15000;
+const CASH_RECEIPTS_POLL_MS = 30000;
+const CASH_RECEIPT_STATUS_CLASSES = {
+  REQUESTED: "pending",
+  ISSUED: "printed",
+  FAILED: "failed",
+};
 const PRINT_JOB_STATUS_LABELS = {
   PENDING: "대기 중",
   PRINTING: "출력 중",
@@ -325,6 +508,16 @@ const printActionError = ref("");
 const isTestingPrint = ref(false);
 const printTestMessage = ref("");
 
+const cashReceipts = ref([]);
+const cashReceiptProvider = ref({ name: "none", ready: false });
+const isLoadingCashReceipts = ref(true);
+const cashReceiptsError = ref("");
+const busyReceiptId = ref("");
+const cashReceiptActionError = ref("");
+const cashReceiptMessage = ref("");
+const manualIssueReceiptId = ref("");
+const manualApprovalNo = ref("");
+
 const pairing = ref({
   state: "idle",
   code: "",
@@ -341,6 +534,8 @@ let previousTitle = "";
 let expiryTimer = null;
 let printJobsUnsubscribe = null;
 let skipPrintJobsStreamReload = true;
+let cashReceiptsUnsubscribe = null;
+let skipCashReceiptsStreamReload = true;
 
 function formatDateTime(value) {
   if (!value) return "-";
@@ -573,11 +768,133 @@ async function createTestPrint() {
   }
 }
 
+function cashReceiptTitle(receipt) {
+  const tableNumber = String(receipt?.tableNumber || "").trim();
+  const displayName = String(receipt?.displayName || "").trim();
+
+  if (tableNumber) return `${tableNumber}번 테이블 현금영수증`;
+  if (displayName) return `${displayName} 현금영수증`;
+  return "현금영수증";
+}
+
+function cashReceiptStatusClass(status) {
+  return CASH_RECEIPT_STATUS_CLASSES[status] || "";
+}
+
+async function loadCashReceipts({ silent = false } = {}) {
+  if (!silent) {
+    isLoadingCashReceipts.value = true;
+    cashReceiptsError.value = "";
+  }
+
+  try {
+    const { receipts, provider } = await fetchCashReceipts();
+    cashReceipts.value = receipts;
+    cashReceiptProvider.value = provider;
+    cashReceiptsError.value = "";
+
+    if (manualIssueReceiptId.value) {
+      const openReceipt = receipts.find(
+        (item) => item.id === manualIssueReceiptId.value
+      );
+
+      if (!openReceipt || openReceipt.status === "ISSUED") {
+        closeManualIssue();
+      }
+    }
+  } catch (error) {
+    console.error("현금영수증 요청 조회 실패:", error);
+
+    if (!silent) {
+      cashReceipts.value = [];
+      cashReceiptsError.value =
+        error?.message || "현금영수증 요청을 불러오지 못했어요.";
+    }
+  } finally {
+    isLoadingCashReceipts.value = false;
+  }
+}
+
+function openManualIssue(receipt) {
+  if (!canManage.value || !receipt?.id) return;
+
+  if (manualIssueReceiptId.value === receipt.id) {
+    closeManualIssue();
+    return;
+  }
+
+  manualIssueReceiptId.value = receipt.id;
+  manualApprovalNo.value = "";
+  cashReceiptActionError.value = "";
+  cashReceiptMessage.value = "";
+}
+
+function closeManualIssue() {
+  manualIssueReceiptId.value = "";
+  manualApprovalNo.value = "";
+}
+
+async function submitManualIssue(receipt) {
+  if (!canManage.value || !receipt?.id || busyReceiptId.value) return;
+
+  const approvalNo = String(manualApprovalNo.value || "").trim();
+
+  if (approvalNo.length < 4) {
+    cashReceiptActionError.value = "승인번호를 정확히 입력해 주세요.";
+    return;
+  }
+
+  busyReceiptId.value = receipt.id;
+  cashReceiptActionError.value = "";
+  cashReceiptMessage.value = "";
+
+  try {
+    await manualIssueCashReceipt(receipt.id, approvalNo);
+    cashReceiptMessage.value = "현금영수증 발급을 기록했어요.";
+    closeManualIssue();
+    await loadCashReceipts({ silent: true });
+  } catch (error) {
+    console.error("현금영수증 수동 발급 기록 실패:", error);
+    cashReceiptActionError.value =
+      error?.message || "현금영수증 발급을 기록하지 못했어요.";
+  } finally {
+    busyReceiptId.value = "";
+  }
+}
+
+async function retryCashReceiptAction(receipt) {
+  if (!canManage.value || !receipt?.id || busyReceiptId.value) return;
+
+  busyReceiptId.value = receipt.id;
+  cashReceiptActionError.value = "";
+  cashReceiptMessage.value = "";
+
+  try {
+    const updated = await retryCashReceipt(receipt.id);
+
+    if (updated?.status === "ISSUED") {
+      cashReceiptMessage.value = "현금영수증을 발급했어요.";
+    } else if (updated?.status === "FAILED") {
+      cashReceiptActionError.value =
+        updated.error || "현금영수증 발급에 실패했어요.";
+    }
+
+    await loadCashReceipts({ silent: true });
+  } catch (error) {
+    console.error("현금영수증 다시 발급 실패:", error);
+    cashReceiptActionError.value =
+      error?.message || "현금영수증을 다시 발급하지 못했어요.";
+  } finally {
+    busyReceiptId.value = "";
+  }
+}
+
 onMounted(() => {
   previousTitle = document.title;
   document.title = PAGE_TITLE;
   loadDevices();
   loadPrintJobs();
+  loadCashReceipts();
 
   printJobsUnsubscribe = subscribeTable(
     "print_jobs",
@@ -591,6 +908,19 @@ onMounted(() => {
     },
     { pollMs: PRINT_JOBS_POLL_MS }
   );
+
+  cashReceiptsUnsubscribe = subscribeTable(
+    "payment_receipts",
+    () => {
+      if (skipCashReceiptsStreamReload) {
+        skipCashReceiptsStreamReload = false;
+        return;
+      }
+
+      loadCashReceipts({ silent: true });
+    },
+    { pollMs: CASH_RECEIPTS_POLL_MS }
+  );
 });
 
 onBeforeUnmount(() => {
@@ -600,6 +930,11 @@ onBeforeUnmount(() => {
   if (printJobsUnsubscribe) {
     printJobsUnsubscribe();
     printJobsUnsubscribe = null;
+  }
+
+  if (cashReceiptsUnsubscribe) {
+    cashReceiptsUnsubscribe();
+    cashReceiptsUnsubscribe = null;
   }
 });
 </script>
@@ -943,6 +1278,46 @@ onBeforeUnmount(() => {
 
 .print-job-error dd {
   color: #fecaca;
+}
+
+.cash-receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.manual-issue-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-basis: 100%;
+}
+
+.manual-issue-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 11px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 14px;
+
+  &::placeholder {
+    color: rgba(255, 255, 255, 0.42);
+  }
+
+  &:focus {
+    outline: none;
+    border-color: #d4af6a;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+  }
 }
 
 .danger-button {
