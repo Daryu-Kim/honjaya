@@ -145,6 +145,12 @@
       </div>
 
       <p v-if="ledgerError" class="ledger-error">{{ ledgerError }}</p>
+      <p v-if="ledgerPrintMessage" class="receipt-print-message" role="status">
+        {{ ledgerPrintMessage }}
+      </p>
+      <p v-if="ledgerPrintError" class="ledger-error" role="alert">
+        {{ ledgerPrintError }}
+      </p>
 
       <div class="summary-grid ledger-summary-grid">
         <article class="summary-card">
@@ -192,7 +198,7 @@
               <th>결제자</th>
               <th>금액</th>
               <th>환불</th>
-              <th v-if="canRefund">관리</th>
+              <th v-if="canRefund || canManage">관리</th>
             </tr>
           </thead>
           <tbody>
@@ -211,15 +217,39 @@
                 </span>
                 <span v-else class="muted-text">-</span>
               </td>
-              <td v-if="canRefund">
-                <button
-                  type="button"
-                  class="preset-button small"
-                  :disabled="payment.refundedAmount >= payment.amount"
-                  @click="openRefundModal(payment)"
-                >
-                  환불
-                </button>
+              <td v-if="canRefund || canManage">
+                <div class="ledger-actions">
+                  <button
+                    v-if="canManage"
+                    type="button"
+                    class="preset-button small"
+                    :disabled="
+                      isLedgerReprintBusy(payment) ||
+                      !canReprintLedgerPayment(payment)
+                    "
+                    :title="
+                      canReprintLedgerPayment(payment)
+                        ? ''
+                        : '결제 완료된 주문서만 영수증을 재출력할 수 있어요.'
+                    "
+                    @click="printLedgerReceipt(payment)"
+                  >
+                    {{
+                      isLedgerReprintBusy(payment)
+                        ? "출력 중..."
+                        : "영수증 재출력"
+                    }}
+                  </button>
+                  <button
+                    v-if="canRefund"
+                    type="button"
+                    class="preset-button small"
+                    :disabled="payment.refundedAmount >= payment.amount"
+                    @click="openRefundModal(payment)"
+                  >
+                    환불
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -308,7 +338,7 @@
                   {{
                     printingSheetId === printSheetId(sheet)
                       ? "출력 중..."
-                      : "영수증 출력"
+                      : "영수증 재출력"
                   }}
                 </button>
               </td>
@@ -379,7 +409,7 @@
                 {{
                   printingSheetId === printSheetId(selectedPaymentSheet)
                     ? "출력 중..."
-                    : "영수증 출력"
+                    : "영수증 재출력"
                 }}
               </button>
               <button
@@ -863,12 +893,61 @@ function matchesPaymentMethod(sheet, method) {
 const canRefund = computed(() => hasPermission(PAYMENT_REFUND_PERMISSION));
 const canManage = computed(() => hasPermission(PAYMENT_MANAGE_PERMISSION));
 
+const orderSheetById = computed(() => {
+  const map = new Map();
+
+  orderSheetList.value.forEach((sheet) => {
+    const sheetId = String(sheet?.id || sheet?.orderSheetId || "").trim();
+    if (sheetId) map.set(sheetId, sheet);
+  });
+
+  return map;
+});
+
+const refundedOrderSheetIds = computed(() => {
+  const ids = new Set();
+
+  (ledger.value.payments || []).forEach((payment) => {
+    if (Number(payment?.refundedAmount || 0) > 0) {
+      const sheetId = String(payment?.orderSheetId || "").trim();
+      if (sheetId) ids.add(sheetId);
+    }
+  });
+
+  (ledger.value.refunds || []).forEach((refund) => {
+    const sheetId = String(refund?.orderSheetId || "").trim();
+    if (sheetId) ids.add(sheetId);
+  });
+
+  return ids;
+});
+
 const printingSheetId = ref("");
 const printReceiptMessage = ref("");
 const printReceiptError = ref("");
+const ledgerPrintMessage = ref("");
+const ledgerPrintError = ref("");
 
 function printSheetId(sheet) {
   return String(sheet?.id || sheet?.orderSheetId || "").trim();
+}
+
+function ledgerOrderSheetId(payment) {
+  return String(payment?.orderSheetId || "").trim();
+}
+
+function isLedgerReprintBusy(payment) {
+  return printingSheetId.value === ledgerOrderSheetId(payment);
+}
+
+function canReprintLedgerPayment(payment) {
+  const sheetId = ledgerOrderSheetId(payment);
+  if (!sheetId) return false;
+
+  const sheet = orderSheetById.value.get(sheetId);
+  if (sheet) return sheet.paymentStatus === "COMPLETED";
+
+  return !refundedOrderSheetIds.value.has(sheetId);
 }
 
 async function printReceipt(sheet) {
@@ -879,16 +958,52 @@ async function printReceipt(sheet) {
   printingSheetId.value = sheetId;
   printReceiptError.value = "";
   printReceiptMessage.value = "";
+  ledgerPrintError.value = "";
+  ledgerPrintMessage.value = "";
 
   try {
     await createReceiptPrintJob(sheetId);
     printReceiptMessage.value = `${
       sheet?.displayName || `No.${sheet?.tableNumber || ""}`
-    } 영수증 출력을 요청했어요. 매장 프린터에서 곧 출력돼요.`;
+    } 영수증 재출력을 요청했어요. 매장 프린터에서 곧 출력돼요.`;
   } catch (error) {
-    console.error("영수증 출력 요청 실패:", error);
+    console.error("영수증 재출력 요청 실패:", error);
     printReceiptError.value =
-      error?.message || "영수증 출력을 요청하지 못했어요.";
+      error?.message || "영수증 재출력을 요청하지 못했어요.";
+  } finally {
+    printingSheetId.value = "";
+  }
+}
+
+async function printLedgerReceipt(payment) {
+  const sheetId = ledgerOrderSheetId(payment);
+
+  if (!canManage.value || !sheetId || printingSheetId.value) return;
+
+  if (!canReprintLedgerPayment(payment)) {
+    ledgerPrintMessage.value = "";
+    ledgerPrintError.value =
+      "결제 완료된 주문서만 영수증을 재출력할 수 있어요.";
+    return;
+  }
+
+  printingSheetId.value = sheetId;
+  ledgerPrintError.value = "";
+  ledgerPrintMessage.value = "";
+  printReceiptError.value = "";
+  printReceiptMessage.value = "";
+
+  try {
+    await createReceiptPrintJob(sheetId);
+    const sheet = orderSheetById.value.get(sheetId);
+    const label =
+      sheet?.displayName ||
+      (payment?.tableNumber ? `No.${payment.tableNumber}` : "결제");
+    ledgerPrintMessage.value = `${label} 영수증 재출력을 요청했어요. 매장 프린터에서 곧 출력돼요.`;
+  } catch (error) {
+    console.error("영수증 재출력 요청 실패:", error);
+    ledgerPrintError.value =
+      error?.message || "영수증 재출력을 요청하지 못했어요.";
   } finally {
     printingSheetId.value = "";
   }
@@ -1300,6 +1415,12 @@ h1 {
   min-height: 34px;
   padding: 0 12px;
   font-size: 12px;
+}
+.ledger-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 .preset-button:disabled {
   opacity: 0.4;
