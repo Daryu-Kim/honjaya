@@ -110,11 +110,17 @@ export async function loadGuestTableInfo(tableNumber) {
   return data?.table || null;
 }
 
-export async function startGuestSession({ tableNumber, nickname }) {
-  const data = await apiPost("/api/guest/session", {
+export async function startGuestSession({ tableNumber, nickname, checkin }) {
+  const payload = {
     tableNumber: String(tableNumber || "").trim(),
     nickname: String(nickname || "").trim(),
-  });
+  };
+
+  if (checkin && typeof checkin === "object") {
+    payload.checkin = checkin;
+  }
+
+  const data = await apiPost("/api/guest/session", payload);
 
   applySession(data);
   saveEntryInfo(state.session, state.orderSheet);

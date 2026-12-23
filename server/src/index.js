@@ -10,6 +10,7 @@ import { config } from "./config.js";
 import { closePool, pool } from "./db.js";
 import { messagingReadiness } from "./messaging.js";
 import { startEventBroadcast, stopEventBroadcast } from "./routes/events.js";
+import { clearOldSeatCheckinProfiles } from "./seatCheckins.js";
 import {
   applySchema,
   expectedTables,
@@ -147,6 +148,20 @@ setInterval(
     });
   },
   24 * 60 * 60 * 1000
+).unref();
+
+// 좌석 체크인 프로필은 영업일이 바뀌면 원본을 지웁니다. 집계 통계는 별도 보관됩니다.
+clearOldSeatCheckinProfiles().catch((error) => {
+  app.log.warn(`[seat-checkin] 이전 프로필 정리 실패: ${error.message}`);
+});
+
+setInterval(
+  () => {
+    clearOldSeatCheckinProfiles().catch((error) => {
+      app.log.warn(`[seat-checkin] 이전 프로필 정리 실패: ${error.message}`);
+    });
+  },
+  60 * 60 * 1000
 ).unref();
 
 try {

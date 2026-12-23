@@ -24,6 +24,7 @@ import AdminChatView from "@/views/Admin/AdminChatView.vue";
 import AdminContractsView from "@/views/Admin/AdminContractsView.vue";
 import AdminAlertsView from "@/views/Admin/AdminAlertsView.vue";
 import AdminSalesView from "@/views/Admin/AdminSalesView.vue";
+import AdminSeatStatsView from "@/views/Admin/AdminSeatStatsView.vue";
 import AdminPaymentHistoryView from "@/views/Admin/AdminPaymentHistoryView.vue";
 import AdminPointHistoryView from "@/views/Admin/AdminPointHistoryView.vue";
 import AdminPrepaidView from "@/views/Admin/AdminPrepaidView.vue";
@@ -229,6 +230,12 @@ const routes = [
         path: "sales",
         name: "admin-sales",
         component: AdminSalesView,
+      },
+      {
+        path: "seat-stats",
+        name: "admin-seat-stats",
+        component: AdminSeatStatsView,
+        meta: { permission: "sales.view" },
       },
       {
         path: "payments",

@@ -23,6 +23,7 @@ import { registerPointRoutes } from "./routes/api/points.js";
 import { registerPrepaidRoutes } from "./routes/api/prepaid.js";
 import { registerPrintRoutes } from "./routes/api/printJobs.js";
 import { registerQuestRoutes } from "./routes/api/quests.js";
+import { registerSeatCheckinRoutes } from "./routes/api/seatCheckins.js";
 import { registerShopRoutes } from "./routes/api/shop.js";
 import { registerStaffAuthRoutes } from "./routes/api/staffAuth.js";
 import { registerEventRoutes } from "./routes/events.js";
@@ -242,6 +243,7 @@ export async function buildApp(options = {}) {
   registerRpcRoutes(app);
   registerEventRoutes(app, app.log);
   registerGuestRoutes(app);
+  registerSeatCheckinRoutes(app);
   registerStaffAuthRoutes(app);
   registerAdminRoutes(app);
   registerPaymentRoutes(app);

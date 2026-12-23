@@ -232,6 +232,13 @@ const menuList = [
     permission: "sales.view",
   },
   {
+    to: "/admin/seat-stats",
+    label: "좌석 통계",
+    description: "성별·나이대·프로필 통계",
+    matchStartsWith: "/admin/seat-stats",
+    permission: "sales.view",
+  },
+  {
     to: "/admin/payments",
     label: "결제 내역",
     description: "주문서별 결제 조회",

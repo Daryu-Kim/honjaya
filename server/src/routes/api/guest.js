@@ -22,6 +22,10 @@ import {
 } from "../../guest.js";
 import { pool } from "../../db.js";
 import { HttpError } from "../../http/errors.js";
+import {
+  parseSeatCheckinPayload,
+  saveGuestSeatCheckin,
+} from "../../seatCheckins.js";
 
 const EXPIRED_MESSAGE = "입장 정보가 만료됐어요. 테이블 오더 카드를 다시 접촉해 주세요.";
 
@@ -94,6 +98,10 @@ export function registerGuestRoutes(app) {
   app.post("/api/guest/session", async (request, reply) => {
     const body = readBody(request);
     const nickname = readNickname(body);
+    const checkinPayload =
+      body.checkin !== undefined && body.checkin !== null
+        ? parseSeatCheckinPayload(body.checkin)
+        : null;
     const { tableNumber, orderSheet } = await openTableOrderSheet(
       body.tableNumber ?? body.table_number
     );
@@ -134,8 +142,11 @@ export function registerGuestRoutes(app) {
     }
 
     await fillSheetNicknameIfEmpty(orderSheet, nickname);
+    const checkin = checkinPayload
+      ? await saveGuestSeatCheckin(session, checkinPayload)
+      : null;
 
-    return { session, orderSheet };
+    return { session, orderSheet, checkin };
   });
 
   // 새로고침/재접속 시 세션 복구.

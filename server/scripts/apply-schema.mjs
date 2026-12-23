@@ -216,6 +216,8 @@ export function schemaFiles(log = null) {
     join(serverRoot, "sql", "staff.sql"),
     // guest.sql 은 orders 를 alter 하므로 schema.sql 이후에 실행되어야 합니다.
     join(serverRoot, "sql", "guest.sql"),
+    // seat_checkins.sql 은 guest_sessions 를 참조하므로 guest.sql 뒤에 둡니다.
+    join(serverRoot, "sql", "seat_checkins.sql"),
     // payments.sql 은 order_sheets 에 paid_amount 를 추가하고 기존 결제를 이관합니다.
     // staff.sql(employees) 이후여야 employee_id 참조가 성립합니다.
     join(serverRoot, "sql", "payments.sql"),
