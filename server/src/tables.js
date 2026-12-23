@@ -22,6 +22,7 @@ export const EVENT_TABLES = [
   "payment_requests",
   "payment_receipts",
   "print_jobs",
+  "pay_display_settings",
 ];
 
 export function tableMeta(name) {

@@ -36,12 +36,20 @@
         </button>
       </section>
 
+      <!-- 대기: 관리자가 올린 이미지 -->
+      <section
+        v-else-if="phase === 'idle' && idleImageUrl"
+        class="idle-image-panel"
+      >
+        <img :src="idleImageUrl" class="idle-image" alt="혼자야 안내 화면" />
+      </section>
+
       <!-- 대기 -->
       <section v-else-if="phase === 'idle'" class="panel center-panel">
         <div class="state-icon" aria-hidden="true">🧾</div>
         <h1>계산서를 기다리고 있어요</h1>
         <p class="panel-desc">
-          직원이 카운터에서 계산서를 보내면 이 화면에 결제 금액이 표시돼요.
+          직원이 결제 처리를 누르면 이 화면에 결제 금액이 표시돼요.
         </p>
       </section>
 
@@ -393,6 +401,8 @@ import {
   fetchPayDisplayPoints,
   fetchPayDisplayState,
   getPayDisplayCashReceiptTypeLabel,
+  getPayDisplayIdleImageUrl,
+  normalizePayDisplayIdleImage,
   submitPayDisplaySelection,
 } from "@/lib/payDisplay";
 import {
@@ -410,6 +420,7 @@ const isLoading = ref(true);
 const bootError = ref("");
 const request = ref(null);
 const completedRequest = ref(null);
+const idleImage = ref(null);
 const dismissedCompletedId = ref("");
 const syncError = ref("");
 
@@ -449,6 +460,8 @@ const phase = computed(() => {
   if (completedRequest.value) return "completed";
   return "idle";
 });
+
+const idleImageUrl = computed(() => getPayDisplayIdleImageUrl(idleImage.value));
 
 const snapshot = computed(() => {
   const value = request.value?.snapshot;
@@ -644,6 +657,7 @@ function applyState(data) {
   bootError.value = "";
   syncError.value = "";
   hasLoadedState = true;
+  idleImage.value = normalizePayDisplayIdleImage(data.idleImage);
 
   const nextRequest = data.request || null;
 
@@ -1069,6 +1083,26 @@ onUnmounted(() => {
   max-width: 640px;
   margin: 40px auto 0;
   text-align: center;
+}
+
+.idle-image-panel {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 1120px;
+  min-height: 0;
+  margin: 0 auto;
+}
+
+.idle-image {
+  display: block;
+  width: 100%;
+  max-height: calc(100vh - 160px);
+  max-height: calc(100dvh - 160px);
+  border-radius: 20px;
+  object-fit: contain;
 }
 
 .pair-panel {

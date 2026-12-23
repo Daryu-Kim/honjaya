@@ -9,12 +9,16 @@ import { createStaffGuard } from "../../auth/sessions.js";
 import {
   cancelPaymentRequest,
   createPairingCode,
+  deletePayDisplayIdleImage,
   getCustomerPayState,
+  getPayDisplayIdleImage,
+  getPayDisplayIdleImageMeta,
   listActivePaymentRequests,
   listPayDevices,
   lookupCustomerPointsForRequest,
   pairDevice,
   revokePayDevice,
+  savePayDisplayIdleImage,
   sendPaymentRequest,
   setPayDeviceCookie,
   submitCustomerSelection,
@@ -80,6 +84,63 @@ export function registerPayDisplayRoutes(app) {
   app.get("/api/pay-display/requests", { preHandler: requireView }, async () => ({
     requests: await listActivePaymentRequests(),
   }));
+
+  app.get(
+    "/api/pay-display/settings",
+    { preHandler: requireView },
+    async () => ({
+      idleImage: await getPayDisplayIdleImageMeta(),
+    })
+  );
+
+  app.put(
+    "/api/pay-display/idle-image",
+    { preHandler: requireManage },
+    async (request) => {
+      const employee = request.staff?.employee || null;
+      const idleImage = await savePayDisplayIdleImage({
+        data: request.body,
+        filename: request.query?.filename || "",
+        employee,
+      });
+
+      await writeAuditLog({
+        employee,
+        action: "pay_display.idle_image_upload",
+        targetType: "pay_display_settings",
+        targetId: "idle-image",
+        detail: {
+          mime: idleImage?.mime || "",
+          name: idleImage?.name || "",
+          size: idleImage?.size || 0,
+        },
+        ip: clientIp(request),
+      });
+
+      return { idleImage };
+    }
+  );
+
+  app.delete(
+    "/api/pay-display/idle-image",
+    { preHandler: requireManage },
+    async (request) => {
+      const employee = request.staff?.employee || null;
+
+      await deletePayDisplayIdleImage();
+
+      await writeAuditLog({
+        employee,
+        action: "pay_display.idle_image_delete",
+        targetType: "pay_display_settings",
+        targetId: "idle-image",
+        detail: {},
+        ip: clientIp(request),
+      });
+
+      return { idleImage: null };
+    }
+  );
 
   app.post(
     "/api/pay-display/requests",
@@ -147,6 +208,18 @@ export function registerPayDisplayRoutes(app) {
         pairedAt: device.pairedAt,
       },
     };
+  });
+
+  app.get("/api/pay-display/idle-image", async (request, reply) => {
+    const image = await getPayDisplayIdleImage();
+
+    reply
+      .header("content-type", image.mime)
+      .header("cache-control", "no-store, max-age=0")
+      .header("x-content-type-options", "nosniff")
+      .send(image.data);
+
+    return reply;
   });
 
   app.get("/api/pay-display/me", async () => getCustomerPayState());

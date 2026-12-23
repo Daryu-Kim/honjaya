@@ -1,7 +1,7 @@
 // P24 — 손님 결제 태블릿(카운터 손님용 화면) 서비스.
 //
 // 흐름
-//   1. 직원 태블릿 결제 모달에서 "계산서 보내기" → payment_requests(SENT) + 주문 스냅샷.
+//   1. 직원 태블릿에서 테이블 "결제 처리"를 누르면 payment_requests(SENT) + 주문 스냅샷을 자동 전송.
 //   2. 손님은 /pay 화면을 열면(별도 기기 연결 없이) 진행 중인 계산서를 바로 보고,
 //      결제 수단·포인트·영수증·현금영수증 정보를 골라 제출합니다(SELECTED).
 //   3. 직원이 기존 결제 API 로 결제를 확정하면 payments.js 가 요청을 COMPLETED 로 마감하고
@@ -34,6 +34,11 @@ const RECENT_COMPLETED_SECONDS = 120;
 const ONLINE_WINDOW_MS = 45 * 1000;
 const PAIR_FAILURE_LIMIT = 15;
 const PAIR_FAILURE_WINDOW_MS = 10 * 60 * 1000;
+const IDLE_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+const IDLE_IMAGE_NAME_MAX = 120;
+const PNG_SIGNATURE = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+]);
 
 function trimText(value, maxLength) {
   return String(value ?? "")
@@ -41,6 +46,36 @@ function trimText(value, maxLength) {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, maxLength);
+}
+
+function detectImageMime(data) {
+  if (!Buffer.isBuffer(data) || data.length < 4) return "";
+
+  if (data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) {
+    return "image/jpeg";
+  }
+
+  if (data.length >= 8 && data.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    return "image/png";
+  }
+
+  if (data.length >= 6) {
+    const signature = data.subarray(0, 6).toString("ascii");
+
+    if (signature === "GIF87a" || signature === "GIF89a") {
+      return "image/gif";
+    }
+  }
+
+  if (
+    data.length >= 12 &&
+    data.subarray(0, 4).toString("ascii") === "RIFF" &&
+    data.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+
+  return "";
 }
 
 function cleanDigits(value) {
@@ -206,6 +241,17 @@ function toCustomerRequest(row) {
     selectedAt: row.selected_at || null,
     completedAt: row.completed_at || null,
     canceledAt: row.canceled_at || null,
+  };
+}
+
+function toIdleImageDto(row) {
+  if (!row || !row.idle_image_updated_at) return null;
+
+  return {
+    mime: row.idle_image_mime || "",
+    name: row.idle_image_name || "",
+    size: Number(row.idle_image_size || 0),
+    updatedAt: row.idle_image_updated_at,
   };
 }
 
@@ -455,15 +501,15 @@ export async function sendPaymentRequest({ orderSheetId, employee = null }) {
 
   try {
     await client.query("begin");
+    // 손님 태블릿은 한 대라 계산서 발송을 직렬화해 진행 중 요청이 하나만 남게 합니다.
+    await client.query("select pg_advisory_xact_lock(728451001)");
     await closeStaleRequests(client);
 
-    // 같은 주문서에 진행 중인 요청이 있으면 새 요청으로 교체합니다.
+    // 손님 태블릿은 한 대이므로 새 계산서를 보내면 다른 테이블의 진행 중 요청도 정리합니다.
     await client.query(
       `update public.payment_requests
           set status = 'CANCELED', canceled_at = now(), updated_at = now()
-        where order_sheet_id = $1
-          and status in ('SENT', 'SELECTED')`,
-      [safeId]
+        where status in ('SENT', 'SELECTED')`
     );
 
     const { rows } = await client.query(
@@ -543,11 +589,111 @@ export async function cancelPaymentRequest(requestId) {
   return toStaffRequest(rows[0]);
 }
 
+// ── 손님 대기 화면 이미지 ────────────────────────────────────────────────────
+export async function getPayDisplayIdleImageMeta() {
+  const { rows } = await pool.query(
+    `select idle_image_mime, idle_image_name, idle_image_size, idle_image_updated_at
+       from public.pay_display_settings
+      where id = 1
+        and idle_image_data is not null`
+  );
+
+  return toIdleImageDto(rows[0]);
+}
+
+export async function getPayDisplayIdleImage() {
+  const { rows } = await pool.query(
+    `select idle_image_data, idle_image_mime
+       from public.pay_display_settings
+      where id = 1
+        and idle_image_data is not null`
+  );
+  const row = rows[0];
+
+  if (!row || !row.idle_image_data) {
+    throw new HttpError(
+      404,
+      "HJ404",
+      "등록된 대기 화면 이미지가 없어요."
+    );
+  }
+
+  return {
+    data: row.idle_image_data,
+    mime: row.idle_image_mime || "application/octet-stream",
+  };
+}
+
+export async function savePayDisplayIdleImage({
+  data,
+  filename = "",
+  employee = null,
+}) {
+  if (!Buffer.isBuffer(data) || data.length === 0) {
+    throw new HttpError(400, "HJ400", "이미지 파일이 비어 있어요.");
+  }
+
+  if (data.length > IDLE_IMAGE_MAX_BYTES) {
+    throw new HttpError(
+      413,
+      "HJ413",
+      "이미지는 5MB 이하만 올릴 수 있어요."
+    );
+  }
+
+  const mime = detectImageMime(data);
+
+  if (!mime) {
+    throw new HttpError(
+      400,
+      "HJ400",
+      "JPG, PNG, WebP, GIF 이미지만 올릴 수 있어요."
+    );
+  }
+
+  const safeName = trimText(filename, IDLE_IMAGE_NAME_MAX) || "standby-image";
+  const updatedBy = employee?.name || employee?.loginId || "";
+  const updatedById = employee?.id ? String(employee.id) : "";
+  const { rows } = await pool.query(
+    `insert into public.pay_display_settings
+       (id, idle_image_data, idle_image_mime, idle_image_name, idle_image_size,
+        idle_image_updated_at, updated_by, updated_by_id, updated_at)
+     values (1, $1, $2, $3, $4, now(), $5, $6, now())
+     on conflict (id) do update
+       set idle_image_data = excluded.idle_image_data,
+           idle_image_mime = excluded.idle_image_mime,
+           idle_image_name = excluded.idle_image_name,
+           idle_image_size = excluded.idle_image_size,
+           idle_image_updated_at = excluded.idle_image_updated_at,
+           updated_by = excluded.updated_by,
+           updated_by_id = excluded.updated_by_id,
+           updated_at = now()
+     returning idle_image_mime, idle_image_name, idle_image_size, idle_image_updated_at`,
+    [data, mime, safeName, data.length, updatedBy, updatedById]
+  );
+
+  return toIdleImageDto(rows[0]);
+}
+
+export async function deletePayDisplayIdleImage() {
+  await pool.query(
+    `delete from public.pay_display_settings where id = 1`
+  );
+}
+
 // ── 손님 결제 화면(/pay) ─────────────────────────────────────────────────────
 // 기기 연결(페어링) 없이 진행 중인 계산서를 바로 보여 줍니다.
 export async function getCustomerPayState() {
   await closeStaleRequests();
 
+  let idleImage = null;
+
+  try {
+    idleImage = await getPayDisplayIdleImageMeta();
+  } catch (error) {
+    // 스키마 반영 전(배포 직후)에도 손님 결제 화면 자체는 계속 동작해야 합니다.
+    if (error?.code !== "42P01") throw error;
+  }
   const { rows: activeRows } = await pool.query(
     `select r.*
        from public.payment_requests r
@@ -578,6 +724,7 @@ export async function getCustomerPayState() {
     serverTime: new Date().toISOString(),
     request: active ? toCustomerRequest(active) : null,
     completedRequest: completed ? toCustomerRequest(completed) : null,
+    idleImage,
   };
 }
 

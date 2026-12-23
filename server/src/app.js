@@ -165,7 +165,10 @@ export async function buildApp(options = {}) {
     await guard(request, {
       // EventSource·<img>/<video> 태그는 헤더를 지정할 수 없어서 예외 경로만 쿼리 키를 허용합니다.
       // (anon key 는 원래 프론트 번들에 포함된 공개 값입니다.)
-      allowQueryKey: path === "/api/events" || path.startsWith("/api/chat/files/"),
+      allowQueryKey:
+        path === "/api/events" ||
+        path.startsWith("/api/chat/files/") ||
+        path === "/api/pay-display/idle-image",
     });
   });
 

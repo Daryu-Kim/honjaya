@@ -1251,40 +1251,33 @@
           <div class="modal-section pay-display-section">
             <div class="section-title-row">
               <h4>손님 태블릿</h4>
-              <div class="section-action-row">
+              <div v-if="activePaymentRequest" class="section-action-row">
                 <button
-                  v-if="!activePaymentRequest"
                   type="button"
                   class="quick-button"
-                  :disabled="
-                    payDisplayRequestBusy || !paymentModalState.orderSheetId
-                  "
+                  :disabled="payDisplayRequestBusy"
                   @click="sendBillToCustomerTablet"
                 >
-                  계산서 보내기
+                  다시 보내기
                 </button>
-                <template v-else>
-                  <button
-                    type="button"
-                    class="quick-button"
-                    :disabled="payDisplayRequestBusy"
-                    @click="sendBillToCustomerTablet"
-                  >
-                    다시 보내기
-                  </button>
-                  <button
-                    type="button"
-                    class="danger-small-button"
-                    :disabled="payDisplayRequestBusy"
-                    @click="cancelCustomerTabletRequest"
-                  >
-                    취소
-                  </button>
-                </template>
+                <button
+                  type="button"
+                  class="danger-small-button"
+                  :disabled="payDisplayRequestBusy"
+                  @click="cancelCustomerTabletRequest"
+                >
+                  취소
+                </button>
               </div>
             </div>
 
-            <template v-if="activePaymentRequest">
+            <p
+              v-if="payDisplayRequestBusy && !activePaymentRequest"
+              class="modal-empty-text"
+            >
+              손님 태블릿으로 계산서를 보내는 중이에요.
+            </p>
+            <template v-else-if="activePaymentRequest">
               <p
                 v-if="activePaymentRequest.status === 'SENT'"
                 class="modal-empty-text"
@@ -1340,9 +1333,26 @@
                 </p>
               </div>
             </template>
-            <p v-else class="modal-empty-text">
-              계산서를 보내면 손님 태블릿에서 결제 수단을 고를 수 있어요.
+            <p v-else-if="!payDisplayRequestError" class="modal-empty-text">
+              결제 처리를 누르면 손님 태블릿에 계산서가 자동으로 표시돼요.
             </p>
+
+            <div
+              v-if="payDisplayRequestError"
+              class="pay-display-request-error"
+            >
+              <p>{{ payDisplayRequestError }}</p>
+              <button
+                type="button"
+                class="quick-button"
+                :disabled="
+                  payDisplayRequestBusy || !paymentModalState.orderSheetId
+                "
+                @click="sendBillToCustomerTablet"
+              >
+                다시 시도
+              </button>
+            </div>
           </div>
 
           <div class="modal-section">
@@ -2563,7 +2573,9 @@ let unsubscribeProducts = null;
 // 손님 결제 태블릿(P24) — 계산서 요청 목록.
 const payDisplayRequests = ref([]);
 const payDisplayRequestBusy = ref(false);
+const payDisplayRequestError = ref("");
 let payDisplayAppliedRequestId = "";
+let pendingAutoSend = null;
 let seenPayDisplaySelectedIds = new Set();
 let hasLoadedPayDisplayRequests = false;
 let unsubscribePayDisplayRequests = null;
@@ -3944,8 +3956,10 @@ async function loadPayDisplayRequests() {
     hasLoadedPayDisplayRequests = true;
     seenPayDisplaySelectedIds = new Set(selectedIds);
     payDisplayRequests.value = list;
+    return list;
   } catch (error) {
     console.error("손님 태블릿 요청 조회 실패:", error);
+    return null;
   }
 }
 
@@ -4776,9 +4790,84 @@ function selectManualProduct(product) {
   addManualSimpleProduct(product);
 }
 
-async function sendBillToCustomerTablet() {
-  if (payDisplayRequestBusy.value) return;
+async function syncBillToCustomerTablet(
+  orderSheetId,
+  { force = false, expectedAmount = null } = {}
+) {
+  if (!orderSheetId) return;
 
+  if (payDisplayRequestBusy.value) {
+    if (!force) {
+      pendingAutoSend = {
+        orderSheetId: String(orderSheetId),
+        expectedAmount,
+      };
+    }
+    return;
+  }
+
+  const isModalOpenForSheet = () =>
+    paymentModalState.value.isOpen &&
+    String(paymentModalState.value.orderSheetId || "") === String(orderSheetId);
+
+  payDisplayRequestBusy.value = true;
+  payDisplayRequestError.value = "";
+
+  try {
+    const list = await loadPayDisplayRequests();
+
+    if (!isModalOpenForSheet()) return;
+
+    const existing = (list || payDisplayRequests.value).find(
+      (item) =>
+        String(item.orderSheetId || "") === String(orderSheetId) &&
+        (item.status === "SENT" || item.status === "SELECTED")
+    );
+
+    if (existing && !force) {
+      if (existing.status === "SELECTED") {
+        applyCustomerSelectionToPaymentModal(existing);
+        return;
+      }
+
+      if (
+        expectedAmount === null ||
+        Number(existing.amount || 0) === Number(expectedAmount)
+      ) {
+        return;
+      }
+    }
+
+    await sendPayDisplayRequest(orderSheetId);
+    await loadPayDisplayRequests();
+  } catch (error) {
+    console.error("손님 태블릿 계산서 전송 실패:", error);
+
+    if (isModalOpenForSheet()) {
+      payDisplayRequestError.value =
+        error?.message || "손님 태블릿으로 계산서를 보내지 못했어요.";
+    }
+  } finally {
+    payDisplayRequestBusy.value = false;
+
+    const pending = pendingAutoSend;
+    pendingAutoSend = null;
+
+    if (
+      pending &&
+      paymentModalState.value.isOpen &&
+      String(paymentModalState.value.orderSheetId || "") ===
+        pending.orderSheetId
+    ) {
+      void syncBillToCustomerTablet(pending.orderSheetId, {
+        force: false,
+        expectedAmount: pending.expectedAmount,
+      });
+    }
+  }
+}
+
+async function sendBillToCustomerTablet() {
   const orderSheetId = paymentModalState.value.orderSheetId;
 
   if (!orderSheetId) {
@@ -4786,19 +4875,14 @@ async function sendBillToCustomerTablet() {
     return;
   }
 
-  payDisplayRequestBusy.value = true;
+  await syncBillToCustomerTablet(orderSheetId, { force: true });
+}
 
-  try {
-    await runGlobalBusy(async () => {
-      await sendPayDisplayRequest(orderSheetId);
-      await loadPayDisplayRequests();
-    }, "손님 태블릿으로 계산서를 보내는 중이에요.");
-  } catch (error) {
-    console.error("손님 태블릿 계산서 전송 실패:", error);
-    alert(error?.message || "손님 태블릿으로 계산서를 보내지 못했어요.");
-  } finally {
-    payDisplayRequestBusy.value = false;
-  }
+function autoSendBillToCustomerTablet(orderSheetId, expectedAmount) {
+  void syncBillToCustomerTablet(orderSheetId, {
+    force: false,
+    expectedAmount,
+  });
 }
 
 async function cancelCustomerTabletRequest() {
@@ -4835,6 +4919,7 @@ function openTablePaymentModal(table) {
   resetPaymentGiftState();
 
   payDisplayAppliedRequestId = "";
+  payDisplayRequestError.value = "";
 
   paymentModalState.value = {
     isOpen: true,
@@ -4864,6 +4949,10 @@ function openTablePaymentModal(table) {
   if (selectedRequest) {
     applyCustomerSelectionToPaymentModal(selectedRequest);
   }
+
+  if (dueAmount > 0) {
+    autoSendBillToCustomerTablet(openOrderSheetId, dueAmount);
+  }
 }
 
 function closePaymentModal() {
@@ -4873,6 +4962,7 @@ function closePaymentModal() {
   resetPaymentGiftState();
 
   payDisplayAppliedRequestId = "";
+  payDisplayRequestError.value = "";
 
   paymentModalState.value = {
     isOpen: false,
@@ -7275,6 +7365,21 @@ onUnmounted(() => {
   font-weight: 700;
   line-height: 1.5;
   color: #fecaca;
+}
+
+.pay-display-request-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  p {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.5;
+    color: #fecaca;
+  }
 }
 
 .pay-display-selection {

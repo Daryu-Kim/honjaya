@@ -2,7 +2,14 @@
 //
 // 손님 결제 화면(/pay)은 기기 연결 없이 공개 API(/api/pay-display/me*)를 사용하고,
 // 직원 화면(태블릿·관리자)은 직원 세션 쿠키를 apiRequest 가 credentials: "include" 로 자동 전송합니다.
-import { apiGet, apiPost } from "@/lib/api";
+import {
+  API_BASE_URL,
+  PUBLIC_API_KEY,
+  apiGet,
+  apiPost,
+  apiRequest,
+  apiSendBinary,
+} from "@/lib/api";
 
 export const PAY_DISPLAY_CASH_RECEIPT_TYPES = [
   { value: "PHONE", label: "휴대폰 번호" },
@@ -26,6 +33,66 @@ export async function pairPayDisplayDevice({ code, label = "" } = {}) {
 
 export function fetchPayDisplayState() {
   return apiGet("/api/pay-display/me");
+}
+
+export function normalizePayDisplayIdleImage(value) {
+  if (!value || typeof value !== "object") return null;
+
+  const updatedAt = value.updatedAt || value.updated_at || null;
+  const mime = String(value.mime || value.idle_image_mime || "").trim();
+  const name = String(value.name || value.idle_image_name || "").trim();
+  const size = Number(value.size ?? value.idle_image_size ?? 0) || 0;
+
+  if (!updatedAt && !mime && !name && size <= 0) return null;
+
+  return { mime, name, size, updatedAt };
+}
+
+export function getPayDisplayIdleImageUrl(value) {
+  const idleImage = normalizePayDisplayIdleImage(value);
+
+  if (!idleImage) return "";
+
+  const query = [];
+
+  if (idleImage.updatedAt) {
+    query.push(`v=${encodeURIComponent(String(idleImage.updatedAt))}`);
+  }
+
+  if (PUBLIC_API_KEY) {
+    query.push(`apikey=${encodeURIComponent(PUBLIC_API_KEY)}`);
+  }
+
+  const suffix = query.length ? `?${query.join("&")}` : "";
+  return `${API_BASE_URL}/api/pay-display/idle-image${suffix}`;
+}
+
+export async function fetchPayDisplaySettings() {
+  const data = await apiGet("/api/pay-display/settings");
+  return normalizePayDisplayIdleImage(data?.idleImage);
+}
+
+export async function uploadPayDisplayIdleImage(file) {
+  const filename = String(file?.name || "").trim();
+  const data = await apiSendBinary(
+    `/api/pay-display/idle-image?filename=${encodeURIComponent(filename)}`,
+    file,
+    { method: "PUT" }
+  );
+  const idleImage = normalizePayDisplayIdleImage(data?.idleImage);
+
+  if (!idleImage) {
+    throw new Error("대기 화면 이미지를 등록하지 못했어요.");
+  }
+
+  return idleImage;
+}
+
+export async function deletePayDisplayIdleImage() {
+  const data = await apiRequest("/api/pay-display/idle-image", {
+    method: "DELETE",
+  });
+  return normalizePayDisplayIdleImage(data?.idleImage);
 }
 
 export async function submitPayDisplaySelection(payload = {}) {

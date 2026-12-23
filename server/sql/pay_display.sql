@@ -127,13 +127,26 @@ create table if not exists public.print_jobs (
 create index if not exists print_jobs_status_created_idx
   on public.print_jobs (status, created_at);
 
+-- ── 손님 대기 화면 설정(표시할 계산서가 없을 때 보여 줄 이미지) ────────────────
+create table if not exists public.pay_display_settings (
+  id                    integer primary key check (id = 1),
+  idle_image_data       bytea,
+  idle_image_mime       text not null default '',
+  idle_image_name       text not null default '',
+  idle_image_size       integer not null default 0,
+  idle_image_updated_at timestamptz,
+  updated_by            text not null default '',
+  updated_by_id         text not null default '',
+  updated_at            timestamptz not null default now()
+);
+
 -- ── SSE 변경 알림 트리거 ────────────────────────────────────────────────────
 -- events.sql 은 기본 8개 표에만 트리거를 답니다. 결제 태블릿 표는 여기서 직접 답니다.
 do $$
 declare
   target text;
 begin
-  foreach target in array array['pay_devices', 'payment_requests', 'payment_receipts', 'print_jobs']
+  foreach target in array array['pay_devices', 'payment_requests', 'payment_receipts', 'print_jobs', 'pay_display_settings']
   loop
     execute format('drop trigger if exists honjaya_notify_change on public.%I', target);
     execute format(

@@ -5,9 +5,9 @@
         <p class="eyebrow">ADMIN PAY DISPLAY</p>
         <h1>손님 결제 화면</h1>
         <p class="description">
-          카운터 손님용 결제 화면(/pay)을 안내하고, 영수증 출력·현금영수증
-          상태를 관리해요. 손님 화면에서 결제 수단·포인트를 선택하면 직원 결제
-          화면으로 전달돼요.
+          카운터 손님용 결제 화면(/pay)을 안내하고, 대기 화면 이미지·영수증
+          출력·현금영수증 상태를 관리해요. 손님 화면에서 결제 수단·포인트를
+          선택하면 직원 결제 화면으로 전달돼요.
         </p>
       </div>
 
@@ -18,7 +18,9 @@
         <button
           type="button"
           class="ghost-button"
-          :disabled="isLoadingPrintJobs || isLoadingCashReceipts"
+          :disabled="
+            isLoadingIdleImage || isLoadingPrintJobs || isLoadingCashReceipts
+          "
           @click="refreshAll"
         >
           새로고침
@@ -46,9 +48,95 @@
         </a>
       </div>
       <p class="panel-hint">
-        직원 태블릿 결제 모달에서 '계산서 보내기'를 누르면 손님 화면에 계산서가
-        표시돼요.
+        직원 태블릿에서 테이블의 '결제 처리'를 누르면 손님 화면에 계산서가
+        자동으로 표시돼요.
       </p>
+    </section>
+
+    <section class="tool-panel">
+      <div class="panel-head">
+        <div>
+          <h2>대기 화면 이미지</h2>
+          <p class="panel-desc">
+            손님 태블릿에 표시할 계산서가 없을 때 토스 단말기 화면처럼 보여 줄
+            이미지를 등록해요. JPG·PNG·WebP·GIF 형식, 5MB 이하 파일을 올려
+            주세요.
+          </p>
+        </div>
+
+        <div class="panel-actions">
+          <input
+            ref="idleImageInput"
+            type="file"
+            class="idle-image-file-input"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            :disabled="!canManage || idleImageBusy"
+            @change="handleIdleImageFileChange"
+          />
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="!canManage || idleImageBusy"
+            @click="openIdleImagePicker"
+          >
+            {{ idleImageButtonLabel }}
+          </button>
+          <button
+            v-if="idleImage"
+            type="button"
+            class="danger-button"
+            :disabled="!canManage || idleImageBusy"
+            @click="removeIdleImage"
+          >
+            삭제
+          </button>
+        </div>
+      </div>
+
+      <p v-if="!canManage" class="panel-hint">
+        대기 화면 이미지 등록·삭제는 '결제 처리(payment.manage)' 권한이 있는
+        직원만 할 수 있어요.
+      </p>
+
+      <p v-if="idleImageMessage" class="panel-hint print-test-message">
+        {{ idleImageMessage }}
+      </p>
+
+      <p v-if="idleImageError" class="state-box">
+        {{ idleImageError }}
+        <button type="button" class="state-retry" @click="loadIdleImage()">
+          다시 시도
+        </button>
+      </p>
+      <p v-else-if="isLoadingIdleImage" class="state-box">
+        대기 화면 이미지를 불러오는 중이에요.
+      </p>
+      <p v-else-if="!idleImage" class="state-box">
+        등록된 대기 화면 이미지가 없어요. 이미지를 올리면 손님 태블릿의 대기
+        화면에 표시돼요.
+      </p>
+
+      <div v-else class="idle-image-preview">
+        <img :src="idleImageUrl" alt="손님 태블릿 대기 화면 미리보기" />
+        <dl class="device-meta">
+          <div>
+            <dt>파일명</dt>
+            <dd>{{ idleImage.name || "-" }}</dd>
+          </div>
+          <div>
+            <dt>형식</dt>
+            <dd>{{ idleImage.mime || "-" }}</dd>
+          </div>
+          <div>
+            <dt>크기</dt>
+            <dd>{{ formatFileSize(idleImage.size) }}</dd>
+          </div>
+          <div>
+            <dt>변경 시각</dt>
+            <dd>{{ formatDateTime(idleImage.updatedAt) }}</dd>
+          </div>
+        </dl>
+      </div>
     </section>
 
     <section class="tool-panel">
@@ -358,8 +446,12 @@ import { subscribeTable } from "@/lib/supabase";
 import {
   cancelPrintJob,
   createTestPrintJob,
+  deletePayDisplayIdleImage,
+  fetchPayDisplaySettings,
   fetchPrintJobs,
+  getPayDisplayIdleImageUrl,
   retryPrintJob,
+  uploadPayDisplayIdleImage,
 } from "@/lib/payDisplay";
 import {
   fetchCashReceipts,
@@ -389,6 +481,15 @@ const PRINT_JOB_STATUS_CLASSES = {
   FAILED: "failed",
   CANCELED: "canceled",
 };
+const IDLE_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+const IDLE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+
+const idleImageInput = ref(null);
+const idleImage = ref(null);
+const isLoadingIdleImage = ref(true);
+const idleImageBusy = ref(false);
+const idleImageError = ref("");
+const idleImageMessage = ref("");
 
 const printJobs = ref([]);
 const isLoadingPrintJobs = ref(true);
@@ -410,6 +511,11 @@ const manualApprovalNo = ref("");
 
 const canManage = computed(() => hasPermission("payment.manage"));
 const payPageUrl = computed(() => `${resolvePublicOrigin()}/pay`);
+const idleImageUrl = computed(() => getPayDisplayIdleImageUrl(idleImage.value));
+const idleImageButtonLabel = computed(() => {
+  if (idleImageBusy.value) return "처리 중...";
+  return idleImage.value ? "이미지 변경" : "이미지 올리기";
+});
 
 let previousTitle = "";
 let printJobsUnsubscribe = null;
@@ -433,7 +539,103 @@ function formatDateTime(value) {
   });
 }
 
+function formatFileSize(value) {
+  const bytes = Number(value);
+
+  if (!Number.isFinite(bytes) || bytes <= 0) return "-";
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
+
+  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+}
+
+async function loadIdleImage({ silent = false } = {}) {
+  if (!silent) {
+    isLoadingIdleImage.value = true;
+    idleImageError.value = "";
+  }
+
+  try {
+    idleImage.value = await fetchPayDisplaySettings();
+    idleImageError.value = "";
+  } catch (error) {
+    console.error("대기 화면 이미지 조회 실패:", error);
+
+    if (!silent) {
+      idleImage.value = null;
+      idleImageError.value =
+        error?.message || "대기 화면 이미지를 불러오지 못했어요.";
+    }
+  } finally {
+    isLoadingIdleImage.value = false;
+  }
+}
+
+function openIdleImagePicker() {
+  if (!canManage.value || idleImageBusy.value) return;
+
+  idleImageError.value = "";
+  idleImageMessage.value = "";
+  idleImageInput.value?.click();
+}
+
+async function handleIdleImageFileChange(event) {
+  const input = event?.target || null;
+  const file = input?.files?.[0] || null;
+
+  if (input) input.value = "";
+  if (!file || !canManage.value || idleImageBusy.value) return;
+
+  idleImageError.value = "";
+  idleImageMessage.value = "";
+
+  if (file.size > IDLE_IMAGE_MAX_BYTES) {
+    idleImageError.value = "이미지는 5MB 이하만 올릴 수 있어요.";
+    return;
+  }
+
+  if (file.type && !IDLE_IMAGE_TYPES.includes(file.type)) {
+    idleImageError.value = "JPG, PNG, WebP, GIF 이미지만 올릴 수 있어요.";
+    return;
+  }
+
+  idleImageBusy.value = true;
+
+  try {
+    idleImage.value = await uploadPayDisplayIdleImage(file);
+    idleImageMessage.value = "대기 화면 이미지를 등록했어요.";
+  } catch (error) {
+    console.error("대기 화면 이미지 업로드 실패:", error);
+    idleImageError.value =
+      error?.message || "대기 화면 이미지를 등록하지 못했어요.";
+  } finally {
+    idleImageBusy.value = false;
+  }
+}
+
+async function removeIdleImage() {
+  if (!canManage.value || idleImageBusy.value || !idleImage.value) return;
+  if (!window.confirm("손님 태블릿 대기 화면 이미지를 삭제할까요?")) return;
+
+  idleImageBusy.value = true;
+  idleImageError.value = "";
+  idleImageMessage.value = "";
+
+  try {
+    await deletePayDisplayIdleImage();
+    idleImage.value = null;
+    idleImageMessage.value = "대기 화면 이미지를 삭제했어요.";
+  } catch (error) {
+    console.error("대기 화면 이미지 삭제 실패:", error);
+    idleImageError.value =
+      error?.message || "대기 화면 이미지를 삭제하지 못했어요.";
+  } finally {
+    idleImageBusy.value = false;
+  }
+}
+
 function refreshAll() {
+  loadIdleImage();
   loadPrintJobs();
   loadCashReceipts();
 }
@@ -665,6 +867,7 @@ async function retryCashReceiptAction(receipt) {
 onMounted(() => {
   previousTitle = document.title;
   document.title = PAGE_TITLE;
+  loadIdleImage();
   loadPrintJobs();
   loadCashReceipts();
 
@@ -860,6 +1063,28 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.idle-image-file-input {
+  display: none;
+}
+
+.idle-image-preview {
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+
+  img {
+    display: block;
+    width: 100%;
+    height: clamp(220px, 42vh, 360px);
+    border-radius: 10px;
+    background: #0b0910;
+    object-fit: contain;
+  }
 }
 
 .pairing-result {
