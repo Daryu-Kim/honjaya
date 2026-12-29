@@ -22,9 +22,7 @@
         <div class="state-icon" aria-hidden="true">📡</div>
         <h1>서버에 연결하지 못했어요</h1>
         <p class="panel-desc">{{ bootError }}</p>
-        <button type="button" class="primary-action" @click="retryBoot">
-          다시 시도
-        </button>
+        <p class="panel-hint">자동으로 다시 연결하고 있어요.</p>
       </div>
     </section>
 
@@ -70,118 +68,37 @@
 
         <!-- 계산서 -->
         <section v-if="phase === 'bill' && request" class="bill-stage">
-          <aside class="panel customer-panel" aria-label="포인트 적립 및 사용">
+          <aside class="panel customer-panel" aria-label="포인트 안내">
             <div class="customer-panel-head">
               <div>
                 <p class="eyebrow">POINT</p>
                 <h2>포인트 적립 · 사용</h2>
               </div>
-              <span
-                v-if="pointsReadyForPhone"
-                class="customer-status"
-                :class="{ member: pointsInfo.found }"
-              >
-                {{ pointsInfo.found ? "회원" : "신규" }}
-              </span>
             </div>
 
-            <div class="points-row">
-              <input
-                :value="customerPhone"
-                class="text-input"
-                type="tel"
-                inputmode="numeric"
-                maxlength="13"
-                placeholder="휴대폰 번호"
-                aria-label="포인트 휴대폰 번호"
-                @input="onCustomerPhoneInput"
-                @keyup.enter="lookupPoints()"
-              />
-              <button
-                type="button"
-                class="lookup-button"
-                :disabled="
-                  isLookingUpPoints || normalizedCustomerPhone.length < 10
-                "
-                @click="lookupPoints()"
-              >
-                {{ isLookingUpPoints ? "조회 중..." : "조회" }}
-              </button>
-            </div>
-
-            <p v-if="pointsError" class="error-text" role="alert">
-              {{ pointsError }}
-            </p>
-            <p v-if="isLookingUpPoints" class="panel-hint">
-              고객 정보를 확인하고 있어요...
-            </p>
-            <template v-else-if="pointsReadyForPhone">
-              <div class="customer-card" :class="{ member: pointsInfo.found }">
-                <template v-if="pointsInfo.found">
-                  <p class="customer-name">
-                    {{ pointsInfo.customerName || "회원 고객" }}
-                  </p>
-                  <p class="customer-phone">
-                    {{ formatPhoneInput(pointsInfo.phone) }}
-                  </p>
-                  <div class="customer-points">
-                    <div>
-                      <span>보유 포인트</span>
-                      <strong>{{
-                        formatPointValue(pointsInfo.balance)
-                      }}</strong>
-                    </div>
-                    <div>
-                      <span>사용 가능</span>
-                      <strong>{{
-                        formatPointValue(pointsInfo.maxUsable)
-                      }}</strong>
-                    </div>
-                  </div>
-                </template>
-                <template v-else>
-                  <p class="customer-name">등록된 정보가 없어요</p>
-                  <p class="customer-phone">
-                    {{ formatPhoneInput(pointsInfo.phone) }}
-                  </p>
-                  <p class="panel-hint">
-                    번호만 입력하면 결제 시 1%가 적립돼요.
-                  </p>
-                </template>
-              </div>
-
-              <template v-if="pointsInfo.maxUsable > 0">
-                <div class="points-row">
-                  <input
-                    v-model.number="pointsUsedInput"
-                    class="text-input"
-                    type="number"
-                    min="0"
-                    :max="pointsInfo.maxUsable"
-                    :step="pointsInfo.rules.redeemStep"
-                    placeholder="사용할 포인트"
-                    aria-label="사용할 포인트"
-                  />
-                  <button
-                    type="button"
-                    class="lookup-button"
-                    @click="pointsUsedInput = pointsInfo.maxUsable"
-                  >
-                    최대
-                  </button>
+            <div class="customer-card">
+              <p class="customer-name">포인트 안내</p>
+              <div class="customer-points">
+                <div>
+                  <span>적립률</span>
+                  <strong>결제액 1%</strong>
                 </div>
-                <p class="panel-hint">
-                  1,000P 단위로 사용할 수 있어요. (결제 금액 3만원 이상)
-                </p>
-              </template>
-              <p v-else-if="pointsInfo.found" class="panel-hint">
-                {{ pointsUnavailableReason }}
-              </p>
-            </template>
-            <p v-else class="panel-hint">
-              휴대폰 번호를 입력하면 고객 정보와 보유 포인트가 표시돼요. 번호만
-              입력해도 결제 시 1%가 적립돼요.
-            </p>
+                <div>
+                  <span>유효기간</span>
+                  <strong>3개월</strong>
+                </div>
+                <div>
+                  <span>최소 사용</span>
+                  <strong>1,000P</strong>
+                </div>
+                <div>
+                  <span>사용 조건</span>
+                  <strong>3만원 이상</strong>
+                </div>
+              </div>
+            </div>
+
+            <p class="panel-hint">포인트 적립과 사용은 직원이 도와드려요.</p>
           </aside>
 
           <div class="panel bill-panel">
@@ -228,25 +145,8 @@
 
               <div class="bill-options">
                 <div class="option-block">
-                  <h2 class="option-title">결제 수단</h2>
-                  <div
-                    class="method-grid"
-                    role="radiogroup"
-                    aria-label="결제 수단"
-                  >
-                    <button
-                      v-for="option in paymentMethodOptions"
-                      :key="option.value"
-                      type="button"
-                      class="method-button"
-                      :class="{ selected: selectedMethod === option.value }"
-                      role="radio"
-                      :aria-checked="selectedMethod === option.value"
-                      @click="selectPaymentMethod(option.value)"
-                    >
-                      {{ option.label }}
-                    </button>
-                  </div>
+                  <h2 class="option-title">결제 안내</h2>
+                  <p class="panel-hint">{{ billStatusHint }}</p>
                 </div>
 
                 <div class="option-block">
@@ -254,79 +154,6 @@
                   <p class="panel-hint">
                     결제가 완료되면 영수증이 자동으로 출력돼요.
                   </p>
-                </div>
-
-                <div class="option-block">
-                  <div class="option-head">
-                    <h2 class="option-title">현금영수증</h2>
-                    <button
-                      type="button"
-                      class="toggle-button"
-                      :class="{ on: cashReceiptRequested }"
-                      role="switch"
-                      :aria-checked="cashReceiptRequested"
-                      @click="cashReceiptRequested = !cashReceiptRequested"
-                    >
-                      {{ cashReceiptRequested ? "필요해요" : "필요 없어요" }}
-                    </button>
-                  </div>
-
-                  <div v-if="cashReceiptRequested" class="cash-receipt-fields">
-                    <div
-                      class="segmented"
-                      role="group"
-                      aria-label="현금영수증 종류"
-                    >
-                      <button
-                        v-for="type in cashReceiptTypes"
-                        :key="type.value"
-                        type="button"
-                        class="segment-button"
-                        :class="{ selected: cashReceiptType === type.value }"
-                        :aria-pressed="cashReceiptType === type.value"
-                        @click="selectCashReceiptType(type.value)"
-                      >
-                        {{ type.label }}
-                      </button>
-                    </div>
-                    <input
-                      :value="cashReceiptNumber"
-                      class="text-input"
-                      type="text"
-                      inputmode="numeric"
-                      autocomplete="off"
-                      :maxlength="cashReceiptType === 'BIZ' ? 10 : 11"
-                      :placeholder="
-                        cashReceiptType === 'BIZ'
-                          ? '사업자등록번호 10자리'
-                          : '휴대폰 번호 (- 없이)'
-                      "
-                      :aria-label="
-                        cashReceiptType === 'BIZ'
-                          ? '사업자등록번호'
-                          : '휴대폰 번호'
-                      "
-                      @input="onCashReceiptNumberInput"
-                    />
-                    <p class="panel-hint">
-                      현금영수증 정보는 결제 기록에 함께 저장돼요.
-                    </p>
-                  </div>
-                </div>
-
-                <div class="option-block">
-                  <h2 class="option-title">
-                    직원에게 남길 말
-                    <span class="option-optional">선택</span>
-                  </h2>
-                  <input
-                    v-model="customerNote"
-                    class="text-input"
-                    type="text"
-                    maxlength="100"
-                    placeholder="예: 카드 두 장으로 나눠 결제할게요"
-                    aria-label="직원에게 남길 말"
-                  />
                 </div>
               </div>
             </div>
@@ -361,65 +188,8 @@
                 </div>
               </dl>
 
-              <p v-if="submitError" class="error-text" role="alert">
-                {{ submitError }}
-              </p>
-
-              <button
-                type="button"
-                class="primary-action submit-action"
-                :disabled="isSubmitting"
-                @click="submitSelection"
-              >
-                {{ isSubmitting ? "전달하는 중..." : "직원에게 전달하기" }}
-              </button>
               <p class="panel-hint center">직원이 확인하면 결제가 완료돼요.</p>
             </div>
-          </div>
-        </section>
-
-        <!-- 전달 완료 -->
-        <section
-          v-else-if="phase === 'submitted' && request"
-          class="result-stage"
-        >
-          <div class="panel center-panel">
-            <div class="state-icon success" aria-hidden="true">✓</div>
-            <h1>직원에게 전달했어요</h1>
-            <p class="panel-desc">
-              직원이 확인하면 결제가 완료돼요. 잠시만 기다려 주세요.
-            </p>
-
-            <dl class="result-summary">
-              <div>
-                <dt>결제 금액</dt>
-                <dd>{{ formatWon(payableAmountOf(request)) }}</dd>
-              </div>
-              <div v-if="Number(request.pointsUsed || 0) > 0">
-                <dt>포인트 사용</dt>
-                <dd>-{{ formatPointValue(request.pointsUsed) }}</dd>
-              </div>
-              <div v-if="request.customerPhone">
-                <dt>포인트 번호</dt>
-                <dd>{{ formatPhoneInput(request.customerPhone) }}</dd>
-              </div>
-              <div>
-                <dt>결제 수단</dt>
-                <dd>{{ methodLabelOf(request) }}</dd>
-              </div>
-              <div>
-                <dt>영수증</dt>
-                <dd>자동 출력</dd>
-              </div>
-              <div>
-                <dt>현금영수증</dt>
-                <dd>{{ cashReceiptSummary(request) }}</dd>
-              </div>
-              <div v-if="request.customerNote">
-                <dt>요청사항</dt>
-                <dd>{{ request.customerNote }}</dd>
-              </div>
-            </dl>
           </div>
         </section>
 
@@ -448,7 +218,7 @@
                 <dt>포인트 번호</dt>
                 <dd>{{ formatPhoneInput(completedRequest.customerPhone) }}</dd>
               </div>
-              <div>
+              <div v-if="methodLabelOf(completedRequest) !== '-'">
                 <dt>결제 수단</dt>
                 <dd>{{ methodLabelOf(completedRequest) }}</dd>
               </div>
@@ -456,19 +226,11 @@
                 <dt>영수증</dt>
                 <dd>자동 출력</dd>
               </div>
-              <div>
+              <div v-if="completedRequest.cashReceiptRequested">
                 <dt>현금영수증</dt>
                 <dd>{{ cashReceiptSummary(completedRequest) }}</dd>
               </div>
             </dl>
-
-            <button
-              type="button"
-              class="ghost-action"
-              @click="dismissCompleted"
-            >
-              확인
-            </button>
           </div>
         </section>
       </div>
@@ -478,33 +240,18 @@
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { getPaymentMethodLabel } from "@/lib/payments";
 import {
-  PAYMENT_METHOD_OPTIONS as paymentMethodOptions,
-  getPaymentMethodLabel,
-} from "@/lib/payments";
-import {
-  PAY_DISPLAY_CASH_RECEIPT_TYPES as cashReceiptTypes,
-  fetchPayDisplayPoints,
   fetchPayDisplayState,
   getPayDisplayCashReceiptTypeLabel,
   getPayDisplayIdleImageUrl,
   getPayDisplayIdleVideoUrl,
   normalizePayDisplayIdleImage,
   normalizePayDisplayIdleVideos,
-  submitPayDisplaySelection,
 } from "@/lib/payDisplay";
-import {
-  DEFAULT_POINT_RULES,
-  formatPhoneInput,
-  formatPointValue,
-  normalizePhoneNumber,
-} from "@/lib/points";
+import { formatPhoneInput, formatPointValue } from "@/lib/points";
 
 const POLL_INTERVAL_MS = 2500;
-const CASH_RECEIPT_PHONE_MAX = 11;
-const CASH_RECEIPT_BIZ_MAX = 10;
-const POINTS_LOOKUP_DEBOUNCE_MS = 450;
-const CUSTOMER_PHONE_PATTERN = /^01[016789]\d{7,8}$/;
 
 const isLoading = ref(true);
 const bootError = ref("");
@@ -515,47 +262,19 @@ const idleVideos = ref([]);
 const activeVideoId = ref("");
 const failedVideoIds = ref([]);
 const videoEl = ref(null);
-const dismissedCompletedId = ref("");
 const syncError = ref("");
 
-const selectedMethod = ref("");
-const cashReceiptRequested = ref(false);
-const cashReceiptType = ref("PHONE");
-const cashReceiptNumber = ref("");
-const customerNote = ref("");
-const submitError = ref("");
-const isSubmitting = ref(false);
-
-const customerPhone = ref("");
-const pointsUsedInput = ref(0);
-const isLookingUpPoints = ref(false);
-const pointsError = ref("");
-const pointsInfo = ref({
-  loaded: false,
-  phone: "",
-  found: false,
-  customerName: "",
-  balance: 0,
-  maxUsable: 0,
-  rules: { ...DEFAULT_POINT_RULES },
-});
-
-let loadedRequestId = "";
 let pollTimer = null;
 let pollInFlight = false;
 let isUnmounted = false;
 let hasLoadedState = false;
 let wakeLock = null;
 let videoSignature = "";
-let pointsLookupTimer = null;
-let pointsLookupSeq = 0;
 
 const phase = computed(() => {
   if (isLoading.value) return "loading";
   if (bootError.value && !request.value && !hasLoadedState) return "offline";
-  if (request.value) {
-    return request.value.status === "SELECTED" ? "submitted" : "bill";
-  }
+  if (request.value) return "bill";
   if (completedRequest.value) return "completed";
   return "idle";
 });
@@ -609,11 +328,37 @@ const showOriginalAmount = computed(() => {
   const paid = Number(data.paidAmount || 0);
   const discount = Number(data.discountTotal || 0);
   const pointsUsed = Number(data.pointsUsed || 0);
-  const due = Number(request.value?.amount || 0);
+  const due =
+    request.value?.status === "SELECTED"
+      ? payableAmountOf(request.value)
+      : Number(request.value?.amount || 0);
 
   if (discount > 0 || pointsUsed > 0 || paid > 0) return original > 0;
   return original > 0 && original !== due;
 });
+
+const displayPointsUsed = computed(() => {
+  const current = request.value;
+  if (!current) return 0;
+  const snapshotPoints = Math.max(0, Number(snapshot.value.pointsUsed || 0));
+  if (current.status === "SELECTED") {
+    return snapshotPoints + Math.max(0, Number(current.pointsUsed || 0));
+  }
+  return snapshotPoints;
+});
+
+const billPayableAmount = computed(() => {
+  const current = request.value;
+  if (!current) return 0;
+  if (current.status === "SELECTED") return payableAmountOf(current);
+  return Math.max(0, Number(current.amount || 0));
+});
+
+const billStatusHint = computed(() =>
+  request.value?.status === "SELECTED"
+    ? "직원이 결제를 확인하고 있어요. 잠시만 기다려 주세요."
+    : "직원이 결제를 진행하고 있어요. 잠시만 기다려 주세요."
+);
 
 function formatWon(value) {
   return `${Number(value || 0).toLocaleString("ko-KR")}원`;
@@ -633,180 +378,10 @@ function cashReceiptSummary(item) {
   return `${label} ${item.cashReceiptNumber || ""}`.trim();
 }
 
-const normalizedCustomerPhone = computed(() =>
-  normalizePhoneNumber(customerPhone.value)
-);
-
-const pointsReadyForPhone = computed(
-  () =>
-    pointsInfo.value.loaded &&
-    pointsInfo.value.phone === normalizedCustomerPhone.value
-);
-
-const selectedPointsPreview = computed(() => {
-  if (!pointsReadyForPhone.value) return 0;
-
-  const raw = Math.floor(Number(pointsUsedInput.value || 0));
-
-  if (!Number.isFinite(raw) || raw <= 0) return 0;
-
-  const step = Number(pointsInfo.value.rules?.redeemStep || 1000);
-  const clamped = Math.min(Math.max(raw, 0), pointsInfo.value.maxUsable);
-  return Math.floor(clamped / step) * step;
-});
-
-const displayPointsUsed = computed(
-  () =>
-    Math.max(0, Number(snapshot.value?.pointsUsed || 0)) +
-    selectedPointsPreview.value
-);
-
-const billPayableAmount = computed(() =>
-  Math.max(0, Number(request.value?.amount || 0) - selectedPointsPreview.value)
-);
-
-const pointsUnavailableReason = computed(() => {
-  const balance = Number(pointsInfo.value.balance || 0);
-  const rules = pointsInfo.value.rules || DEFAULT_POINT_RULES;
-  const paymentAmount = Number(request.value?.amount || 0);
-
-  if (balance <= 0) return "보유 포인트가 없어요.";
-
-  if (paymentAmount < Number(rules.redeemMinPayment || 0)) {
-    return `결제 금액 ${Number(rules.redeemMinPayment).toLocaleString(
-      "ko-KR"
-    )}원 이상부터 포인트를 사용할 수 있어요.`;
-  }
-
-  if (balance < Number(rules.minRedeem || 0)) {
-    return `포인트는 ${Number(rules.minRedeem).toLocaleString(
-      "ko-KR"
-    )}P 이상 모이면 사용할 수 있어요.`;
-  }
-
-  return "";
-});
-
 function payableAmountOf(item) {
   const amount = Math.max(0, Number(item?.amount || 0));
   const pointsUsed = Math.max(0, Number(item?.pointsUsed || 0));
   return Math.max(0, amount - pointsUsed);
-}
-
-function clearPointsLookupTimer() {
-  if (pointsLookupTimer) {
-    clearTimeout(pointsLookupTimer);
-    pointsLookupTimer = null;
-  }
-}
-
-function emptyPointsInfo() {
-  return {
-    loaded: false,
-    phone: "",
-    found: false,
-    customerName: "",
-    balance: 0,
-    maxUsable: 0,
-    rules: { ...DEFAULT_POINT_RULES },
-  };
-}
-
-function resetPointsState() {
-  clearPointsLookupTimer();
-  pointsLookupSeq += 1;
-  pointsInfo.value = emptyPointsInfo();
-  pointsUsedInput.value = 0;
-  pointsError.value = "";
-  isLookingUpPoints.value = false;
-}
-
-function onCustomerPhoneInput(event) {
-  const formatted = formatPhoneInput(event.target.value);
-
-  customerPhone.value = formatted;
-
-  if (event.target.value !== formatted) {
-    event.target.value = formatted;
-  }
-
-  submitError.value = "";
-  resetPointsState();
-
-  const phone = normalizedCustomerPhone.value;
-  const requestId = request.value?.id || "";
-
-  if (!requestId || !CUSTOMER_PHONE_PATTERN.test(phone)) return;
-
-  pointsLookupTimer = setTimeout(() => {
-    pointsLookupTimer = null;
-
-    if (isUnmounted || !request.value || request.value.id !== requestId) return;
-    if (normalizedCustomerPhone.value !== phone) return;
-
-    lookupPoints({ auto: true });
-  }, POINTS_LOOKUP_DEBOUNCE_MS);
-}
-
-async function lookupPoints({ auto = false } = {}) {
-  clearPointsLookupTimer();
-
-  if (!request.value) return;
-
-  const phone = normalizedCustomerPhone.value;
-
-  submitError.value = "";
-
-  if (!CUSTOMER_PHONE_PATTERN.test(phone)) {
-    if (!auto) {
-      pointsError.value = "휴대폰 번호를 정확히 입력해 주세요.";
-    }
-    return;
-  }
-
-  const requestId = request.value.id;
-  const seq = ++pointsLookupSeq;
-
-  pointsError.value = "";
-  isLookingUpPoints.value = true;
-
-  try {
-    const result = await fetchPayDisplayPoints({ requestId, phone });
-
-    if (isUnmounted || seq !== pointsLookupSeq) return;
-    if (!request.value || request.value.id !== requestId) return;
-    if (normalizedCustomerPhone.value !== phone) return;
-
-    pointsInfo.value = {
-      loaded: true,
-      phone,
-      found: result?.found === true,
-      customerName: String(result?.customerName || "").trim(),
-      balance: Math.max(0, Number(result?.balance || 0)),
-      maxUsable: Math.max(0, Number(result?.maxUsable || 0)),
-      rules: { ...DEFAULT_POINT_RULES, ...(result?.rules || {}) },
-    };
-
-    if (pointsInfo.value.maxUsable <= 0) {
-      pointsUsedInput.value = 0;
-    } else {
-      const current = Math.max(
-        0,
-        Math.floor(Number(pointsUsedInput.value || 0))
-      );
-      pointsUsedInput.value = Math.min(current, pointsInfo.value.maxUsable);
-    }
-  } catch (error) {
-    if (isUnmounted || seq !== pointsLookupSeq) return;
-
-    pointsInfo.value = emptyPointsInfo();
-    pointsUsedInput.value = 0;
-    pointsError.value = error?.message || "고객 정보를 조회하지 못했어요.";
-  } finally {
-    if (seq === pointsLookupSeq) {
-      isLookingUpPoints.value = false;
-    }
-  }
 }
 
 function applyIdleVideos(raw) {
@@ -861,7 +436,7 @@ function onVideoEnded() {
     try {
       el.currentTime = 0;
     } catch {
-      // 재생 위치를 초기화하지 못해도 다시 재생을 시도합니다.
+      // Retry playback even if resetting the position fails.
     }
     startVideoPlayback();
     return;
@@ -911,13 +486,7 @@ function applyState(data) {
   }
 
   request.value = null;
-  loadedRequestId = "";
-
-  const nextCompleted = data.completedRequest || null;
-  completedRequest.value =
-    nextCompleted && nextCompleted.id !== dismissedCompletedId.value
-      ? nextCompleted
-      : null;
+  completedRequest.value = data.completedRequest || null;
 }
 
 function handleFetchError(error) {
@@ -966,166 +535,6 @@ async function pollOnce() {
   }
 }
 
-async function refreshNow() {
-  try {
-    const data = await fetchPayDisplayState();
-    applyState(data);
-  } catch (error) {
-    handleFetchError(error);
-  }
-}
-
-async function retryBoot() {
-  if (isLoading.value && !bootError.value) return;
-
-  bootError.value = "";
-  syncError.value = "";
-  isLoading.value = true;
-
-  await pollOnce();
-
-  if (bootError.value) {
-    isLoading.value = false;
-  }
-}
-
-function selectPaymentMethod(method) {
-  selectedMethod.value = method;
-  submitError.value = "";
-}
-
-function selectCashReceiptType(type) {
-  cashReceiptType.value = type;
-
-  const maxDigits =
-    type === "BIZ" ? CASH_RECEIPT_BIZ_MAX : CASH_RECEIPT_PHONE_MAX;
-
-  if (cashReceiptNumber.value.length > maxDigits) {
-    cashReceiptNumber.value = cashReceiptNumber.value.slice(0, maxDigits);
-  }
-
-  submitError.value = "";
-}
-
-function onCashReceiptNumberInput(event) {
-  const maxDigits =
-    cashReceiptType.value === "BIZ"
-      ? CASH_RECEIPT_BIZ_MAX
-      : CASH_RECEIPT_PHONE_MAX;
-  const digits = String(event.target.value || "")
-    .replace(/\D/g, "")
-    .slice(0, maxDigits);
-
-  cashReceiptNumber.value = digits;
-
-  if (event.target.value !== digits) {
-    event.target.value = digits;
-  }
-
-  submitError.value = "";
-}
-
-async function submitSelection() {
-  if (isSubmitting.value || !request.value) return;
-
-  submitError.value = "";
-
-  if (!selectedMethod.value) {
-    submitError.value = "결제 수단을 선택해 주세요.";
-    return;
-  }
-
-  const digits = cashReceiptNumber.value.replace(/\D/g, "");
-
-  if (cashReceiptRequested.value) {
-    if (cashReceiptType.value === "PHONE" && !/^\d{10,11}$/.test(digits)) {
-      submitError.value = "휴대폰 번호를 확인해 주세요.";
-      return;
-    }
-
-    if (cashReceiptType.value === "BIZ" && !/^\d{10}$/.test(digits)) {
-      submitError.value = "사업자등록번호 10자리를 입력해 주세요.";
-      return;
-    }
-  }
-
-  const phoneDigits = normalizedCustomerPhone.value;
-
-  if (customerPhone.value.trim() && !CUSTOMER_PHONE_PATTERN.test(phoneDigits)) {
-    submitError.value = "휴대폰 번호를 확인해 주세요.";
-    return;
-  }
-
-  const requestedPoints = Math.floor(Number(pointsUsedInput.value || 0));
-  let pointsUsedToSubmit = 0;
-
-  if (Number.isFinite(requestedPoints) && requestedPoints > 0) {
-    if (!pointsReadyForPhone.value) {
-      submitError.value = "휴대폰 번호를 먼저 조회해 주세요.";
-      return;
-    }
-
-    const rules = pointsInfo.value.rules || DEFAULT_POINT_RULES;
-    const minRedeem = Number(rules.minRedeem || 0);
-    const step = Number(rules.redeemStep || 1000);
-
-    if (requestedPoints < minRedeem || requestedPoints % step !== 0) {
-      submitError.value = `포인트는 ${minRedeem.toLocaleString(
-        "ko-KR"
-      )}P 이상 ${step.toLocaleString("ko-KR")}P 단위로 사용할 수 있어요.`;
-      return;
-    }
-
-    if (requestedPoints > pointsInfo.value.maxUsable) {
-      submitError.value = `이번 결제에서는 최대 ${formatPointValue(
-        pointsInfo.value.maxUsable
-      )}까지 사용할 수 있어요.`;
-      return;
-    }
-
-    pointsUsedToSubmit = requestedPoints;
-  }
-
-  isSubmitting.value = true;
-
-  try {
-    const updated = await submitPayDisplaySelection({
-      requestId: request.value.id,
-      method: selectedMethod.value,
-      receiptRequested: true,
-      cashReceiptRequested: cashReceiptRequested.value === true,
-      cashReceiptType: cashReceiptRequested.value ? cashReceiptType.value : "",
-      cashReceiptNumber: cashReceiptRequested.value ? digits : "",
-      customerNote: customerNote.value.trim(),
-      customerPhone: phoneDigits,
-      pointsUsed: pointsUsedToSubmit,
-    });
-
-    if (updated) {
-      request.value = updated;
-    } else {
-      await refreshNow();
-    }
-  } catch (error) {
-    const message = error?.message || "전달에 실패했어요. 다시 시도해 주세요.";
-    submitError.value = message;
-    await refreshNow();
-
-    if (!request.value) {
-      syncError.value = message;
-    }
-  } finally {
-    isSubmitting.value = false;
-  }
-}
-
-function dismissCompleted() {
-  if (completedRequest.value) {
-    dismissedCompletedId.value = completedRequest.value.id;
-  }
-  completedRequest.value = null;
-}
-
 async function requestWakeLock() {
   if (typeof navigator === "undefined" || !("wakeLock" in navigator)) return;
   if (
@@ -1153,7 +562,7 @@ function releaseWakeLock() {
   try {
     wakeLock.release();
   } catch {
-    // 이미 해제된 경우는 무시합니다.
+    // Ignore if the lock was already released.
   }
 
   wakeLock = null;
@@ -1177,24 +586,6 @@ watch([activeVideoId, activeVideoUrl], async () => {
   startVideoPlayback();
 });
 
-watch(
-  () => [request.value?.id || "", request.value?.status || ""],
-  ([id, status]) => {
-    if (!id || status !== "SENT") return;
-    if (loadedRequestId === id) return;
-
-    loadedRequestId = id;
-    selectedMethod.value = "";
-    cashReceiptRequested.value = false;
-    cashReceiptType.value = "PHONE";
-    cashReceiptNumber.value = "";
-    customerNote.value = "";
-    submitError.value = "";
-    customerPhone.value = "";
-    resetPointsState();
-  }
-);
-
 onMounted(async () => {
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -1211,7 +602,6 @@ onUnmounted(() => {
   isUnmounted = true;
   clearTimeout(pollTimer);
   pollTimer = null;
-  clearPointsLookupTimer();
 
   if (typeof document !== "undefined") {
     document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -1405,14 +795,6 @@ onUnmounted(() => {
   text-align: center;
 }
 
-.error-text {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.5;
-  color: #fecaca;
-}
-
 .state-icon {
   font-size: 48px;
   line-height: 1;
@@ -1488,47 +870,6 @@ onUnmounted(() => {
   outline: none;
   border-color: #d4af6a;
   box-shadow: 0 0 0 4px rgba(212, 175, 106, 0.18);
-}
-
-.primary-action,
-.ghost-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 60px;
-  padding: 0 24px;
-  border-radius: 16px;
-  font-size: 18px;
-  font-weight: 800;
-  cursor: pointer;
-  transition: transform 0.15s ease, background 0.15s ease, opacity 0.15s ease;
-}
-
-.primary-action {
-  border: 1px solid #d4af6a;
-  background: #d4af6a;
-  color: #17131d;
-}
-
-.primary-action:hover:not(:disabled) {
-  background: #e5c17e;
-  transform: translateY(-1px);
-}
-
-.primary-action:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.ghost-action {
-  margin-top: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.07);
-  color: #ffffff;
-}
-
-.ghost-action:hover {
-  background: rgba(255, 255, 255, 0.14);
 }
 
 /* 계산서 */
@@ -1676,157 +1017,10 @@ onUnmounted(() => {
   gap: 10px;
 }
 
-.option-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .option-title {
   margin: 0;
   font-size: 16px;
   font-weight: 800;
-}
-
-.option-optional {
-  margin-left: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.45);
-}
-
-.method-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 10px;
-}
-
-.method-button {
-  min-height: 60px;
-  padding: 8px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
-}
-
-.method-button.selected {
-  border-color: #d4af6a;
-  background: rgba(212, 175, 106, 0.18);
-  color: #ffffff;
-  box-shadow: 0 0 0 2px rgba(212, 175, 106, 0.25);
-}
-
-.segmented {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 8px;
-}
-
-.segment-button {
-  min-height: 56px;
-  padding: 8px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
-}
-
-.segment-button.selected {
-  border-color: #d4af6a;
-  background: rgba(212, 175, 106, 0.18);
-  color: #ffffff;
-}
-
-.toggle-button {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 14px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.toggle-button.on {
-  border-color: #d4af6a;
-  background: rgba(212, 175, 106, 0.2);
-  color: #f1d18f;
-}
-
-.cash-receipt-fields {
-  display: grid;
-  gap: 10px;
-}
-
-.text-input {
-  width: 100%;
-  height: 56px;
-  padding: 0 16px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 14px;
-  background: rgba(0, 0, 0, 0.25);
-  color: #ffffff;
-  font-size: 17px;
-  font-weight: 600;
-  box-sizing: border-box;
-}
-
-.text-input::placeholder {
-  color: rgba(255, 255, 255, 0.32);
-  font-weight: 500;
-}
-
-.text-input:focus {
-  outline: none;
-  border-color: #d4af6a;
-  box-shadow: 0 0 0 3px rgba(212, 175, 106, 0.16);
-}
-
-.points-row {
-  display: flex;
-  gap: 8px;
-}
-
-.points-row .text-input {
-  flex: 1;
-  min-width: 0;
-  width: auto;
-}
-
-.lookup-button {
-  flex-shrink: 0;
-  min-height: 56px;
-  padding: 0 18px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.lookup-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.submit-action {
-  width: 100%;
-  min-height: 68px;
-  font-size: 20px;
 }
 
 /* 결과 요약 */
@@ -2043,41 +1237,6 @@ onUnmounted(() => {
   line-height: 1.25;
 }
 
-.customer-status {
-  flex-shrink: 0;
-  padding: 4px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  font-size: 11px;
-  font-weight: 800;
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.customer-status.member {
-  border-color: rgba(212, 175, 106, 0.55);
-  background: rgba(212, 175, 106, 0.16);
-  color: #f1d18f;
-}
-
-.phase-bill .customer-panel .points-row {
-  gap: 6px;
-}
-
-.phase-bill .customer-panel .text-input {
-  height: 46px;
-  padding: 0 12px;
-  border-radius: 12px;
-  font-size: 15px;
-}
-
-.phase-bill .customer-panel .lookup-button {
-  min-height: 46px;
-  padding: 0 14px;
-  border-radius: 12px;
-  font-size: 14px;
-}
-
 .customer-card {
   display: flex;
   flex-direction: column;
@@ -2088,24 +1247,11 @@ onUnmounted(() => {
   background: rgba(0, 0, 0, 0.22);
 }
 
-.customer-card.member {
-  border-color: rgba(212, 175, 106, 0.35);
-  background: rgba(212, 175, 106, 0.08);
-}
-
 .customer-name {
   margin: 0;
   font-size: clamp(16px, 1.4vw, 20px);
   font-weight: 800;
   color: #ffffff;
-}
-
-.customer-phone {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: rgba(255, 255, 255, 0.55);
 }
 
 .customer-points {
@@ -2223,34 +1369,6 @@ onUnmounted(() => {
   font-size: clamp(14px, 1.35vw, 18px);
 }
 
-.phase-bill .method-grid {
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  gap: 8px;
-}
-
-.phase-bill .method-button {
-  min-height: 48px;
-  border-radius: 12px;
-  font-size: 15px;
-}
-
-.phase-bill .segment-button {
-  min-height: 44px;
-  border-radius: 12px;
-  font-size: 14px;
-}
-
-.phase-bill .text-input {
-  height: 48px;
-  border-radius: 12px;
-  font-size: 16px;
-}
-
-.phase-bill .lookup-button {
-  min-height: 48px;
-  border-radius: 12px;
-}
-
 .bill-footer {
   display: flex;
   flex-shrink: 0;
@@ -2283,12 +1401,6 @@ onUnmounted(() => {
 
 .bill-footer .bill-total-row.due dd {
   font-size: clamp(26px, 3.1vw, 44px);
-}
-
-.bill-footer .submit-action {
-  min-height: clamp(48px, 5vh, 58px);
-  border-radius: 14px;
-  font-size: clamp(17px, 1.55vw, 21px);
 }
 
 .bill-footer .panel-hint {
