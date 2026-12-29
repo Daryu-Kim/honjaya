@@ -120,6 +120,15 @@ export async function buildApp(options = {}) {
     }
   );
 
+  // 손님 대기 화면 영상 업로드: 영상 파일(최대 100MB)을 그대로 버퍼로 받습니다.
+  app.addContentTypeParser(
+    "application/x-pay-display-video",
+    { parseAs: "buffer", bodyLimit: 100 * 1024 * 1024 },
+    (request, body, done) => {
+      done(null, body);
+    }
+  );
+
   // 폴링 구조라 같은 JSON 을 계속 내려줍니다. 압축만 켜도 전송량이 6~10배 줄어듭니다.
   await app.register(compress, { threshold: 1024 });
 
@@ -146,7 +155,12 @@ export async function buildApp(options = {}) {
       "x-supabase-api-version",
       "x-upsert",
     ],
-    exposedHeaders: ["content-range", "content-location"],
+    exposedHeaders: [
+      "accept-ranges",
+      "content-length",
+      "content-range",
+      "content-location",
+    ],
   });
 
   const guard = createApiKeyGuard();
@@ -169,7 +183,8 @@ export async function buildApp(options = {}) {
       allowQueryKey:
         path === "/api/events" ||
         path.startsWith("/api/chat/files/") ||
-        path === "/api/pay-display/idle-image",
+        path === "/api/pay-display/idle-image" ||
+        path.startsWith("/api/pay-display/idle-videos/"),
     });
   });
 

@@ -239,6 +239,7 @@ try {
       category_id: "cat-1",
       category_ids: ["cat-1", "cat-3"],
       base_price: 12000,
+      stock: 5,
       is_active: true,
     },
   });
@@ -404,7 +405,7 @@ try {
       table_number: "99",
       guest_nickname: "해커",
       status: "SERVED",
-      items: [{ productName: "하이볼", quantity: 1, unitPrice: 9000 }],
+      items: [{ productId: "prod-1", quantity: 1, unitPrice: 9000 }],
     },
   });
   check("손님 주문 생성 → 201", guestInsert.statusCode === 201, guestInsert.body);
@@ -412,6 +413,8 @@ try {
   equal("손님 주문 → 테이블 번호 강제", guestInsert.json()[0]?.table_number, "1");
   equal("손님 주문 → 닉네임 강제", guestInsert.json()[0]?.guest_nickname, "테스터");
   equal("손님 주문 → 상태는 항상 REQUESTED", guestInsert.json()[0]?.status, "REQUESTED");
+  equal("손님 주문 → 서버가 DB 단가로 재계산", guestInsert.json()[0]?.total_price, 12000);
+  equal("손님 주문 → 서버가 DB 상품명으로 저장", guestInsert.json()[0]?.items?.[0]?.productName, "테스트 칵테일");
 
   const guestList = await app.inject({
     method: "GET",

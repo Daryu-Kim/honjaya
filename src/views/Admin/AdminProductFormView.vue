@@ -494,6 +494,7 @@ function normalizeOptionGroups() {
     return {
       groupId: normalizedGroupId,
       groupName: group.groupName,
+      description: String(group.description || "").trim(),
       isRequired: group.isRequired === true,
       minSelectCount: Number(group.minSelectCount || 0),
       maxSelectCount: Number(group.maxSelectCount || 0),

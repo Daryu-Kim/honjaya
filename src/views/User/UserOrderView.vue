@@ -75,15 +75,6 @@
             :class="{ soldout: isSoldOutProduct(product) }"
             @click="openProductOptionSheet(product)"
           >
-            <div class="product-image-wrap">
-              <img
-                v-if="product.imageUrl"
-                :src="product.imageUrl"
-                :alt="product.productName"
-              />
-              <div v-else class="product-image-empty">이미지 없음</div>
-            </div>
-
             <div class="product-info">
               <div class="product-top">
                 <div class="badge-wrap">
@@ -202,10 +193,16 @@
               <div class="option-group-header">
                 <div>
                   <h4>{{ group.groupName }}</h4>
+                  <p v-if="group.description" class="option-group-description">
+                    {{ group.description }}
+                  </p>
                   <p>
                     {{
                       group.isRequired
-                        ? `필수 · 최소 ${group.minSelectCount}개`
+                        ? `필수 · 최소 ${Math.max(
+                            1,
+                            Number(group.minSelectCount || 0)
+                          )}개`
                         : `선택 · 최대 ${group.maxSelectCount}개`
                     }}
                   </p>
@@ -640,7 +637,9 @@ function validateSelectedOptions() {
     );
 
     const selected = selectedOptionMap.value[group.groupId] || [];
-    const minSelectCount = Number(group.minSelectCount || 0);
+    const minSelectCount = group.isRequired
+      ? Math.max(1, Number(group.minSelectCount || 0))
+      : Number(group.minSelectCount || 0);
     const maxSelectCount = Number(group.maxSelectCount || 0);
 
     if (group.isRequired && activeOptions.length === 0) {
@@ -1001,32 +1000,6 @@ onUnmounted(() => {
   }
 }
 
-.product-image-wrap {
-  width: 96px;
-  height: 96px;
-  border-radius: 18px;
-  overflow: hidden;
-  flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.08);
-
-  img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-}
-
-.product-image-empty {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.55);
-}
-
 .product-info {
   min-width: 0;
   flex: 1;
@@ -1307,6 +1280,14 @@ onUnmounted(() => {
     margin: 0;
     font-size: 12px;
     color: rgba(255, 255, 255, 0.58);
+  }
+
+  .option-group-description {
+    margin: 0 0 4px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.45;
+    color: #fde68a;
   }
 }
 

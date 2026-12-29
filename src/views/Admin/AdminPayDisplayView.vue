@@ -142,6 +142,122 @@
     <section class="tool-panel">
       <div class="panel-head">
         <div>
+          <h2>대기 화면 영상</h2>
+          <p class="panel-desc">
+            MP4(H.264)·WebM 영상, 영상당 100MB 이하, 최대 12개까지 등록할 수
+            있어요. 손님 태블릿 대기 화면에서 음소거 상태로 번갈아 반복
+            재생되고, 등록된 영상이 없으면 위 대기 화면 이미지가 표시돼요.
+          </p>
+        </div>
+
+        <div class="panel-actions">
+          <input
+            ref="idleVideoInput"
+            type="file"
+            class="idle-video-file-input"
+            accept="video/mp4,video/webm,.mp4,.webm"
+            multiple
+            :disabled="
+              !canManage ||
+              idleVideosBusy ||
+              idleVideos.length >= IDLE_VIDEO_MAX_COUNT
+            "
+            @change="handleIdleVideoFileChange"
+          />
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="
+              !canManage ||
+              idleVideosBusy ||
+              idleVideos.length >= IDLE_VIDEO_MAX_COUNT
+            "
+            @click="openIdleVideoPicker"
+          >
+            {{ idleVideoButtonLabel }}
+          </button>
+        </div>
+      </div>
+
+      <p v-if="!canManage" class="panel-hint">
+        대기 화면 영상 등록·삭제는 '결제 처리(payment.manage)' 권한이 있는
+        직원만 할 수 있어요.
+      </p>
+
+      <p
+        v-else-if="idleVideos.length >= IDLE_VIDEO_MAX_COUNT"
+        class="panel-hint"
+      >
+        대기 영상은 최대 {{ IDLE_VIDEO_MAX_COUNT }}개까지 등록할 수 있어요.
+      </p>
+
+      <p v-if="idleVideosMessage" class="panel-hint print-test-message">
+        {{ idleVideosMessage }}
+      </p>
+
+      <p v-if="idleVideosError" class="state-box">
+        {{ idleVideosError }}
+        <button type="button" class="state-retry" @click="loadIdleImage()">
+          다시 시도
+        </button>
+      </p>
+      <p v-else-if="isLoadingIdleImage" class="state-box">
+        대기 화면 영상을 불러오는 중이에요.
+      </p>
+      <p v-else-if="idleVideos.length === 0" class="state-box">
+        등록된 대기 화면 영상이 없어요. 영상을 올리면 손님 태블릿 대기 화면에서
+        음소거로 반복 재생돼요.
+      </p>
+
+      <div
+        v-if="!isLoadingIdleImage && idleVideos.length > 0"
+        class="idle-video-grid"
+      >
+        <article
+          v-for="video in idleVideos"
+          :key="video.id"
+          class="idle-video-card"
+        >
+          <video
+            :src="getPayDisplayIdleVideoUrl(video)"
+            controls
+            muted
+            playsinline
+            preload="metadata"
+          ></video>
+          <dl class="idle-video-meta">
+            <div>
+              <dt>파일명</dt>
+              <dd>{{ video.name || "-" }}</dd>
+            </div>
+            <div>
+              <dt>형식</dt>
+              <dd>{{ video.mime || "-" }}</dd>
+            </div>
+            <div>
+              <dt>크기</dt>
+              <dd>{{ formatFileSize(video.size) }}</dd>
+            </div>
+            <div>
+              <dt>등록 시각</dt>
+              <dd>{{ formatDateTime(video.createdAt) }}</dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            class="danger-button idle-video-delete"
+            :disabled="!canManage || Boolean(busyVideoId)"
+            @click="removeIdleVideo(video)"
+          >
+            {{ busyVideoId === video.id ? "삭제 중..." : "삭제" }}
+          </button>
+        </article>
+      </div>
+    </section>
+
+    <section class="tool-panel">
+      <div class="panel-head">
+        <div>
           <h2>영수증 출력</h2>
           <p class="panel-desc">
             결제가 완료되면 영수증이 자동으로 출력돼요. 관리자 결제 내역에서
@@ -447,11 +563,14 @@ import {
   cancelPrintJob,
   createTestPrintJob,
   deletePayDisplayIdleImage,
+  deletePayDisplayIdleVideo,
   fetchPayDisplaySettings,
   fetchPrintJobs,
   getPayDisplayIdleImageUrl,
+  getPayDisplayIdleVideoUrl,
   retryPrintJob,
   uploadPayDisplayIdleImage,
+  uploadPayDisplayIdleVideo,
 } from "@/lib/payDisplay";
 import {
   fetchCashReceipts,
@@ -483,6 +602,9 @@ const PRINT_JOB_STATUS_CLASSES = {
 };
 const IDLE_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 const IDLE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const IDLE_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+const IDLE_VIDEO_MAX_COUNT = 12;
+const IDLE_VIDEO_TYPES = ["video/mp4", "video/webm"];
 
 const idleImageInput = ref(null);
 const idleImage = ref(null);
@@ -490,6 +612,13 @@ const isLoadingIdleImage = ref(true);
 const idleImageBusy = ref(false);
 const idleImageError = ref("");
 const idleImageMessage = ref("");
+
+const idleVideoInput = ref(null);
+const idleVideos = ref([]);
+const idleVideosBusy = ref(false);
+const idleVideosError = ref("");
+const idleVideosMessage = ref("");
+const busyVideoId = ref("");
 
 const printJobs = ref([]);
 const isLoadingPrintJobs = ref(true);
@@ -515,6 +644,10 @@ const idleImageUrl = computed(() => getPayDisplayIdleImageUrl(idleImage.value));
 const idleImageButtonLabel = computed(() => {
   if (idleImageBusy.value) return "처리 중...";
   return idleImage.value ? "이미지 변경" : "이미지 올리기";
+});
+const idleVideoButtonLabel = computed(() => {
+  if (idleVideosBusy.value) return "영상 올리는 중...";
+  return "영상 추가";
 });
 
 let previousTitle = "";
@@ -556,15 +689,20 @@ async function loadIdleImage({ silent = false } = {}) {
   }
 
   try {
-    idleImage.value = await fetchPayDisplaySettings();
+    const settings = await fetchPayDisplaySettings();
+    idleImage.value = settings.idleImage;
+    idleVideos.value = settings.idleVideos;
     idleImageError.value = "";
+    idleVideosError.value = "";
   } catch (error) {
-    console.error("대기 화면 이미지 조회 실패:", error);
+    console.error("대기 화면 설정 조회 실패:", error);
 
     if (!silent) {
       idleImage.value = null;
+      idleVideos.value = [];
       idleImageError.value =
-        error?.message || "대기 화면 이미지를 불러오지 못했어요.";
+        error?.message || "대기 화면 설정을 불러오지 못했어요.";
+      idleVideosError.value = idleImageError.value;
     }
   } finally {
     isLoadingIdleImage.value = false;
@@ -631,6 +769,130 @@ async function removeIdleImage() {
       error?.message || "대기 화면 이미지를 삭제하지 못했어요.";
   } finally {
     idleImageBusy.value = false;
+  }
+}
+
+function openIdleVideoPicker() {
+  if (
+    !canManage.value ||
+    idleVideosBusy.value ||
+    idleVideos.value.length >= IDLE_VIDEO_MAX_COUNT
+  ) {
+    return;
+  }
+
+  idleVideosError.value = "";
+  idleVideosMessage.value = "";
+  idleVideoInput.value?.click();
+}
+
+function isAllowedIdleVideoFile(file) {
+  const type = String(file?.type || "")
+    .trim()
+    .toLowerCase();
+
+  if (type) return IDLE_VIDEO_TYPES.includes(type);
+
+  const name = String(file?.name || "")
+    .trim()
+    .toLowerCase();
+
+  return name.endsWith(".mp4") || name.endsWith(".webm");
+}
+
+async function handleIdleVideoFileChange(event) {
+  const input = event?.target || null;
+  const files = Array.from(input?.files || []);
+
+  if (input) input.value = "";
+  if (!files.length || !canManage.value || idleVideosBusy.value) return;
+
+  idleVideosError.value = "";
+  idleVideosMessage.value = "";
+
+  const remaining = IDLE_VIDEO_MAX_COUNT - idleVideos.value.length;
+
+  if (files.length > remaining) {
+    idleVideosError.value = `대기 영상은 최대 ${IDLE_VIDEO_MAX_COUNT}개까지 올릴 수 있어요.`;
+    return;
+  }
+
+  for (const file of files) {
+    if (file.size <= 0) {
+      idleVideosError.value = `${file.name || "영상 파일"}이 비어 있어요.`;
+      return;
+    }
+
+    if (file.size > IDLE_VIDEO_MAX_BYTES) {
+      idleVideosError.value = `${
+        file.name || "영상 파일"
+      }: 영상은 100MB 이하만 올릴 수 있어요.`;
+      return;
+    }
+
+    if (!isAllowedIdleVideoFile(file)) {
+      idleVideosError.value = `${
+        file.name || "영상 파일"
+      }: MP4 또는 WebM 영상만 올릴 수 있어요.`;
+      return;
+    }
+  }
+
+  idleVideosBusy.value = true;
+  const failures = [];
+  let successCount = 0;
+
+  try {
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index];
+
+      idleVideosMessage.value = `${index + 1}/${
+        files.length
+      } 영상 올리는 중...`;
+
+      try {
+        const uploaded = await uploadPayDisplayIdleVideo(file);
+        idleVideos.value = [...idleVideos.value, uploaded];
+        successCount += 1;
+      } catch (error) {
+        console.error("대기 화면 영상 업로드 실패:", error);
+        failures.push(
+          `${file.name || "영상 파일"}: ${
+            error?.message || "영상을 등록하지 못했어요."
+          }`
+        );
+      }
+    }
+
+    idleVideosMessage.value =
+      successCount > 0 ? `대기 화면 영상 ${successCount}개를 등록했어요.` : "";
+    idleVideosError.value = failures.join(" / ");
+  } finally {
+    idleVideosBusy.value = false;
+  }
+}
+
+async function removeIdleVideo(video) {
+  if (!canManage.value || busyVideoId.value || !video?.id) return;
+
+  const label = video.name || "대기 화면 영상";
+
+  if (!window.confirm(`${label}을(를) 삭제할까요?`)) return;
+
+  busyVideoId.value = video.id;
+  idleVideosError.value = "";
+  idleVideosMessage.value = "";
+
+  try {
+    await deletePayDisplayIdleVideo(video.id);
+    idleVideos.value = idleVideos.value.filter((item) => item.id !== video.id);
+    idleVideosMessage.value = "대기 화면 영상을 삭제했어요.";
+  } catch (error) {
+    console.error("대기 화면 영상 삭제 실패:", error);
+    idleVideosError.value =
+      error?.message || "대기 화면 영상을 삭제하지 못했어요.";
+  } finally {
+    busyVideoId.value = "";
   }
 }
 
@@ -1085,6 +1347,70 @@ onBeforeUnmount(() => {
     background: #0b0910;
     object-fit: contain;
   }
+}
+
+.idle-video-file-input {
+  display: none;
+}
+
+.idle-video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.idle-video-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+
+  video {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 10px;
+    background: #000;
+    object-fit: contain;
+  }
+}
+
+.idle-video-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+
+  > div {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  dt {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.45);
+  }
+
+  dd {
+    margin: 0;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 1.4;
+    color: rgba(255, 255, 255, 0.82);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.idle-video-delete {
+  align-self: flex-start;
 }
 
 .pairing-result {

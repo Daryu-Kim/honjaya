@@ -67,9 +67,59 @@ export function getPayDisplayIdleImageUrl(value) {
   return `${API_BASE_URL}/api/pay-display/idle-image${suffix}`;
 }
 
+export function normalizePayDisplayIdleVideo(value) {
+  if (!value || typeof value !== "object") return null;
+
+  const id = String(value.id || "").trim();
+
+  if (!id) return null;
+
+  return {
+    id,
+    name: String(value.name || "").trim(),
+    mime: String(value.mime || "").trim(),
+    size: Number(value.size || 0) || 0,
+    sortOrder: Number(value.sortOrder ?? value.sort_order ?? 0) || 0,
+    createdAt: value.createdAt || value.created_at || null,
+    updatedAt: value.updatedAt || value.updated_at || null,
+  };
+}
+
+export function normalizePayDisplayIdleVideos(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map(normalizePayDisplayIdleVideo)
+    .filter((item) => Boolean(item));
+}
+
+export function getPayDisplayIdleVideoUrl(value) {
+  const video = normalizePayDisplayIdleVideo(value);
+
+  if (!video) return "";
+
+  const query = [];
+
+  if (video.updatedAt) {
+    query.push(`v=${encodeURIComponent(String(video.updatedAt))}`);
+  }
+
+  if (PUBLIC_API_KEY) {
+    query.push(`apikey=${encodeURIComponent(PUBLIC_API_KEY)}`);
+  }
+
+  const baseUrl = `${API_BASE_URL}/api/pay-display/idle-videos/${encodeURIComponent(
+    video.id
+  )}`;
+
+  return query.length > 0 ? `${baseUrl}?${query.join("&")}` : baseUrl;
+}
+
 export async function fetchPayDisplaySettings() {
   const data = await apiGet("/api/pay-display/settings");
-  return normalizePayDisplayIdleImage(data?.idleImage);
+  return {
+    idleImage: normalizePayDisplayIdleImage(data?.idleImage),
+    idleVideos: normalizePayDisplayIdleVideos(data?.idleVideos),
+  };
 }
 
 export async function uploadPayDisplayIdleImage(file) {
@@ -95,6 +145,34 @@ export async function deletePayDisplayIdleImage() {
   return normalizePayDisplayIdleImage(data?.idleImage);
 }
 
+export async function uploadPayDisplayIdleVideo(file) {
+  const filename = String(file?.name || "").trim();
+  const data = await apiSendBinary(
+    `/api/pay-display/idle-videos?filename=${encodeURIComponent(filename)}`,
+    file,
+    {
+      method: "POST",
+      headers: { "content-type": "application/x-pay-display-video" },
+    }
+  );
+  const idleVideo = normalizePayDisplayIdleVideo(data?.idleVideo);
+
+  if (!idleVideo) {
+    throw new Error("대기 화면 영상을 등록하지 못했어요.");
+  }
+
+  return idleVideo;
+}
+
+export async function deletePayDisplayIdleVideo(videoId) {
+  const id = String(videoId || "").trim();
+  const data = await apiRequest(
+    `/api/pay-display/idle-videos/${encodeURIComponent(id)}`,
+    { method: "DELETE" }
+  );
+  return String(data?.videoId || id);
+}
+
 export async function submitPayDisplaySelection(payload = {}) {
   const data = await apiPost("/api/pay-display/me/selection", payload);
   return data?.request || null;
@@ -107,6 +185,8 @@ export async function fetchPayDisplayPoints({ requestId, phone }) {
   });
   return {
     phone: data?.phone || "",
+    found: data?.found === true,
+    customerName: String(data?.customerName || "").trim(),
     balance: Number(data?.balance || 0),
     maxUsable: Number(data?.maxUsable || 0),
     rules: data?.rules || null,

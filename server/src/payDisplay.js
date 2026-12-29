@@ -36,6 +36,9 @@ const PAIR_FAILURE_LIMIT = 15;
 const PAIR_FAILURE_WINDOW_MS = 10 * 60 * 1000;
 const IDLE_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 const IDLE_IMAGE_NAME_MAX = 120;
+const IDLE_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+const IDLE_VIDEO_MAX_COUNT = 12;
+const IDLE_VIDEO_NAME_MAX = 120;
 const PNG_SIGNATURE = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 ]);
@@ -73,6 +76,30 @@ function detectImageMime(data) {
     data.subarray(8, 12).toString("ascii") === "WEBP"
   ) {
     return "image/webp";
+  }
+
+  return "";
+}
+
+function detectVideoMime(data) {
+  if (!Buffer.isBuffer(data) || data.length < 4) return "";
+
+  if (
+    data[0] === 0x1a &&
+    data[1] === 0x45 &&
+    data[2] === 0xdf &&
+    data[3] === 0xa3
+  ) {
+    return "video/webm";
+  }
+
+  if (
+    data.length >= 12 &&
+    data.subarray(4, 8).toString("ascii") === "ftyp"
+  ) {
+    const brand = data.subarray(8, 12).toString("ascii");
+
+    if (brand !== "qt  ") return "video/mp4";
   }
 
   return "";
@@ -252,6 +279,20 @@ function toIdleImageDto(row) {
     name: row.idle_image_name || "",
     size: Number(row.idle_image_size || 0),
     updatedAt: row.idle_image_updated_at,
+  };
+}
+
+function toIdleVideoDto(row) {
+  if (!row) return null;
+
+  return {
+    id: row.id,
+    name: row.name || "",
+    mime: row.mime || "",
+    size: Number(row.size || 0),
+    sortOrder: Number(row.sort_order || 0),
+    createdAt: row.created_at || null,
+    updatedAt: row.updated_at || null,
   };
 }
 
@@ -681,17 +722,174 @@ export async function deletePayDisplayIdleImage() {
   );
 }
 
+// ── 손님 대기 화면 영상 ──────────────────────────────────────────────────────
+export async function listPayDisplayIdleVideos() {
+  const { rows } = await pool.query(
+    `select id, name, mime, size, sort_order, created_at, updated_at
+       from public.pay_display_idle_videos
+      order by sort_order asc, created_at asc, id asc`
+  );
+
+  return rows.map(toIdleVideoDto);
+}
+
+export async function getPayDisplayIdleVideoMeta(videoId) {
+  const safeId = String(videoId || "").trim();
+
+  if (!safeId) {
+    throw new HttpError(404, "HJ404", "등록된 대기 화면 영상이 없어요.");
+  }
+
+  const { rows } = await pool.query(
+    `select id, mime, name, octet_length(data) as total
+       from public.pay_display_idle_videos
+      where id::text = $1`,
+    [safeId]
+  );
+  const row = rows[0];
+
+  if (!row) {
+    throw new HttpError(404, "HJ404", "등록된 대기 화면 영상이 없어요.");
+  }
+
+  return {
+    id: row.id,
+    mime: row.mime || "application/octet-stream",
+    name: row.name || "",
+    size: Number(row.total || 0),
+  };
+}
+
+export async function getPayDisplayIdleVideoChunk(
+  videoId,
+  start = null,
+  length = null
+) {
+  const safeId = String(videoId || "").trim();
+  const hasRange =
+    Number.isInteger(start) &&
+    start >= 0 &&
+    Number.isInteger(length) &&
+    length >= 0;
+
+  if (!safeId) {
+    throw new HttpError(404, "HJ404", "등록된 대기 화면 영상이 없어요.");
+  }
+
+  const { rows } = hasRange
+    ? await pool.query(
+        `select substring(data from $2 for $3) as data
+           from public.pay_display_idle_videos
+          where id::text = $1`,
+        [safeId, start + 1, length]
+      )
+    : await pool.query(
+        `select data
+           from public.pay_display_idle_videos
+          where id::text = $1`,
+        [safeId]
+      );
+  const data = rows[0]?.data;
+
+  if (!Buffer.isBuffer(data)) {
+    throw new HttpError(404, "HJ404", "등록된 대기 화면 영상이 없어요.");
+  }
+
+  return data;
+}
+
+export async function savePayDisplayIdleVideo({
+  data,
+  filename = "",
+  employee = null,
+}) {
+  if (!Buffer.isBuffer(data) || data.length === 0) {
+    throw new HttpError(400, "HJ400", "영상 파일이 비어 있어요.");
+  }
+
+  if (data.length > IDLE_VIDEO_MAX_BYTES) {
+    throw new HttpError(
+      413,
+      "HJ413",
+      "영상은 100MB 이하만 올릴 수 있어요."
+    );
+  }
+
+  const mime = detectVideoMime(data);
+
+  if (!mime) {
+    throw new HttpError(
+      400,
+      "HJ400",
+      "MP4 또는 WebM 영상만 올릴 수 있어요."
+    );
+  }
+
+  const { rows: countRows } = await pool.query(
+    `select count(*)::int as count from public.pay_display_idle_videos`
+  );
+
+  if (Number(countRows[0]?.count || 0) >= IDLE_VIDEO_MAX_COUNT) {
+    throw new HttpError(
+      400,
+      "HJ400",
+      "대기 영상은 최대 12개까지 올릴 수 있어요."
+    );
+  }
+
+  const fallbackName =
+    mime === "video/webm" ? "standby-video.webm" : "standby-video.mp4";
+  const safeName =
+    trimText(filename, IDLE_VIDEO_NAME_MAX) || fallbackName;
+  const uploadedBy = employee?.name || employee?.loginId || "";
+  const uploadedById = employee?.id ? String(employee.id) : "";
+  const { rows } = await pool.query(
+    `insert into public.pay_display_idle_videos
+       (data, mime, name, size, sort_order, uploaded_by, uploaded_by_id)
+     values (
+       $1, $2, $3, $4,
+       coalesce((select max(sort_order) from public.pay_display_idle_videos), 0) + 1,
+       $5, $6
+     )
+     returning id, name, mime, size, sort_order, created_at, updated_at`,
+    [data, mime, safeName, data.length, uploadedBy, uploadedById]
+  );
+
+  return toIdleVideoDto(rows[0]);
+}
+
+export async function deletePayDisplayIdleVideo(videoId) {
+  const safeId = String(videoId || "").trim();
+  const { rows } = await pool.query(
+    `delete from public.pay_display_idle_videos
+      where id::text = $1
+     returning id`,
+    [safeId]
+  );
+
+  if (rows.length === 0) {
+    throw new HttpError(404, "HJ404", "대기 화면 영상을 찾을 수 없어요.");
+  }
+}
+
 // ── 손님 결제 화면(/pay) ─────────────────────────────────────────────────────
 // 기기 연결(페어링) 없이 진행 중인 계산서를 바로 보여 줍니다.
 export async function getCustomerPayState() {
   await closeStaleRequests();
 
   let idleImage = null;
+  let idleVideos = [];
 
   try {
     idleImage = await getPayDisplayIdleImageMeta();
   } catch (error) {
     // 스키마 반영 전(배포 직후)에도 손님 결제 화면 자체는 계속 동작해야 합니다.
+    if (error?.code !== "42P01") throw error;
+  }
+
+  try {
+    idleVideos = await listPayDisplayIdleVideos();
+  } catch (error) {
     if (error?.code !== "42P01") throw error;
   }
   const { rows: activeRows } = await pool.query(
@@ -725,6 +923,7 @@ export async function getCustomerPayState() {
     request: active ? toCustomerRequest(active) : null,
     completedRequest: completed ? toCustomerRequest(completed) : null,
     idleImage,
+    idleVideos,
   };
 }
 
@@ -771,9 +970,12 @@ export async function lookupCustomerPointsForRequest({ requestId, phone }) {
   });
   const balance = Math.max(0, Number(summary?.balance || 0));
   const amount = Math.max(0, Number(requestRow.amount || 0));
+  const customer = summary?.customer || null;
 
   return {
     phone: formatPhone(normalizedPhone),
+    found: Boolean(customer),
+    customerName: String(customer?.name || "").trim(),
     balance,
     maxUsable: maxRedeemablePoints({ balance, paymentAmount: amount }),
     rules: POINT_RULES,

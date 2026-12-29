@@ -209,6 +209,88 @@ function normalizeName(value) {
     .toLowerCase();
 }
 
+const JABAEKJU_OPTION_GROUP_ID = "jabaekju";
+const JABAEKJU_CATEGORY_TOKENS = new Set([
+  "signature",
+  "signaturecocktail",
+  "cocktailsignature",
+  "시그니처",
+  "시그니처칵테일",
+  "light",
+  "lightcocktail",
+  "cocktaillight",
+  "라이트",
+  "라이트칵테일",
+  "medium",
+  "mediumcocktail",
+  "cocktailmedium",
+  "미디엄",
+  "미디엄칵테일",
+  "strong",
+  "strongcocktail",
+  "cocktailstrong",
+  "스트롱",
+  "스트롱칵테일",
+  "intense",
+  "intensecocktail",
+  "cocktailintense",
+  "인텐스",
+  "인텐스칵테일",
+]);
+
+function normalizeCategoryToken(value) {
+  return normalizeName(value).replace(/[^a-z0-9가-힣]/g, "");
+}
+
+function createJabaekjuOptionGroup() {
+  return {
+    groupId: JABAEKJU_OPTION_GROUP_ID,
+    groupName: "자백주",
+    description:
+      "1~2잔만 마셔도 알아서 자백하게 되는 도수 업그레이드 (+3,000원)",
+    isRequired: false,
+    isMultiple: false,
+    minSelectCount: 0,
+    maxSelectCount: 1,
+    sortOrder: 100,
+    options: [
+      {
+        optionId: "jabaekju_up",
+        optionName: "자백주 (도수 UP)",
+        additionalPrice: 3000,
+        isActive: true,
+        isSoldOut: false,
+        isDefault: false,
+        sortOrder: 1,
+      },
+    ],
+  };
+}
+
+function categorySupportsJabaekju(name, code) {
+  return (
+    JABAEKJU_CATEGORY_TOKENS.has(normalizeCategoryToken(name)) ||
+    JABAEKJU_CATEGORY_TOKENS.has(normalizeCategoryToken(code))
+  );
+}
+
+function resolveOptionGroups(item, baseGroups, eligible) {
+  const source = Array.isArray(item.optionGroups)
+    ? item.optionGroups
+    : Array.isArray(baseGroups)
+      ? baseGroups
+      : [];
+  const groups = source.filter(
+    (group) => String(group?.groupId || "") !== JABAEKJU_OPTION_GROUP_ID
+  );
+
+  if (eligible) {
+    groups.push(createJabaekjuOptionGroup());
+  }
+
+  return groups;
+}
+
 function toPrice(value) {
   const parsed = Number(
     String(value == null ? "" : value).replace(/[^\d]/g, "")
@@ -407,6 +489,33 @@ function buildPlan(menu, existingCategories, existingProducts) {
   const categoryNameById = new Map(
     existingCategories.map((item) => [item.id, item.name])
   );
+  const categoryMetaByKey = new Map();
+
+  for (const category of [...existingCategories, ...menu.categories]) {
+    const key = normalizeName(category.name);
+
+    if (!key) {
+      continue;
+    }
+
+    const previous = categoryMetaByKey.get(key);
+
+    categoryMetaByKey.set(key, {
+      name: previous?.name || category.name,
+      code: category.code || previous?.code || "",
+    });
+  }
+
+  function itemSupportsJabaekju(item) {
+    return item.categoryNames.some((categoryName) => {
+      const meta = categoryMetaByKey.get(normalizeName(categoryName));
+
+      return (
+        categorySupportsJabaekju(categoryName, "") ||
+        (meta ? categorySupportsJabaekju(meta.name, meta.code) : false)
+      );
+    });
+  }
 
   if (RECIPES_ONLY) {
     const updatedItems = [];
@@ -540,6 +649,7 @@ function buildPlan(menu, existingCategories, existingProducts) {
     }
 
     const existing = productByName.get(item.key);
+    const jabaekjuEligible = itemSupportsJabaekju(item);
 
     if (!existing) {
       newItems.push({
@@ -554,7 +664,7 @@ function buildPlan(menu, existingCategories, existingProducts) {
         is_active: true,
         is_sold_out: false,
         sort_order: sortOrder,
-        option_groups: item.optionGroups || [],
+        option_groups: resolveOptionGroups(item, [], jabaekjuEligible),
         recipe_info: recipeInfo,
       });
       continue;
@@ -613,19 +723,22 @@ function buildPlan(menu, existingCategories, existingProducts) {
       changes.push(`레시피 정보 추가 (${item.ingredients.length}개 재료)`);
     }
 
-    if (Array.isArray(item.optionGroups)) {
-      const currentGroups = Array.isArray(existing.option_groups)
-        ? existing.option_groups
-        : [];
+    const currentGroups = Array.isArray(existing.option_groups)
+      ? existing.option_groups
+      : [];
+    const nextGroups = resolveOptionGroups(
+      item,
+      currentGroups,
+      jabaekjuEligible
+    );
 
-      if (JSON.stringify(currentGroups) !== JSON.stringify(item.optionGroups)) {
-        patch.option_groups = item.optionGroups;
-        changes.push(
-          item.optionGroups.length === 0
-            ? `옵션 제거 (${currentGroups.length}개 그룹)`
-            : `옵션 ${item.optionGroups.length}개 그룹으로 교체`
-        );
-      }
+    if (stableStringify(currentGroups) !== stableStringify(nextGroups)) {
+      patch.option_groups = nextGroups;
+      changes.push(
+        nextGroups.length === 0
+          ? `옵션 제거 (${currentGroups.length}개 그룹)`
+          : `옵션 ${nextGroups.length}개 그룹으로 동기화`
+      );
     }
 
     if (Number(existing.sort_order ?? 0) !== sortOrder) {

@@ -140,6 +140,23 @@ create table if not exists public.pay_display_settings (
   updated_at            timestamptz not null default now()
 );
 
+-- ── 손님 대기 화면 영상(음소거 반복 재생 목록) ──────────────────────────────
+create table if not exists public.pay_display_idle_videos (
+  id              uuid primary key default gen_random_uuid(),
+  data            bytea not null,
+  mime            text not null default '',
+  name            text not null default '',
+  size            integer not null default 0,
+  sort_order      integer not null default 0,
+  uploaded_by     text not null default '',
+  uploaded_by_id  text not null default '',
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+create index if not exists pay_display_idle_videos_order_idx
+  on public.pay_display_idle_videos (sort_order, created_at);
+
 -- ── SSE 변경 알림 트리거 ────────────────────────────────────────────────────
 -- events.sql 은 기본 8개 표에만 트리거를 답니다. 결제 태블릿 표는 여기서 직접 답니다.
 do $$

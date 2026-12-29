@@ -17,6 +17,7 @@ import {
   scopeUpdateBody,
 } from "../auth/restIdentity.js";
 import { revokeGuestSessionsForSheet } from "../auth/guestSessions.js";
+import { normalizeGuestOrderRows } from "../guestOrders.js";
 
 const DEFAULT_LIMIT = 10_000;
 const MAX_LIMIT = 10_000;
@@ -186,11 +187,15 @@ async function handleInsert(request, reply) {
   const prefer = parsePrefer(request.headers.prefer);
   const identity = await resolveRestIdentity(request);
   const rawRows = Array.isArray(request.body) ? request.body : [request.body];
-  const rows = scopeInsertRows(
+  const scopedRows = scopeInsertRows(
     table,
     identity,
     rawRows.filter((row) => row !== undefined && row !== null)
   );
+  const rows =
+    table === "orders" && identity.kind === "guest"
+      ? await normalizeGuestOrderRows(scopedRows)
+      : scopedRows;
   const body = rows;
 
   if (body.length === 0) {    throw badRequest("저장할 값이 없어요");

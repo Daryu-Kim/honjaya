@@ -10,15 +10,20 @@ import {
   cancelPaymentRequest,
   createPairingCode,
   deletePayDisplayIdleImage,
+  deletePayDisplayIdleVideo,
   getCustomerPayState,
   getPayDisplayIdleImage,
   getPayDisplayIdleImageMeta,
+  getPayDisplayIdleVideoChunk,
+  getPayDisplayIdleVideoMeta,
   listActivePaymentRequests,
   listPayDevices,
+  listPayDisplayIdleVideos,
   lookupCustomerPointsForRequest,
   pairDevice,
   revokePayDevice,
   savePayDisplayIdleImage,
+  savePayDisplayIdleVideo,
   sendPaymentRequest,
   setPayDeviceCookie,
   submitCustomerSelection,
@@ -30,6 +35,47 @@ function readBody(request) {
 
 function clientIp(request) {
   return String(request.ip || request.headers["x-forwarded-for"] || "").slice(0, 100);
+}
+
+function parseSingleRange(header, total) {
+  const raw = String(header || "").trim();
+
+  if (!raw.startsWith("bytes=")) return null;
+
+  const spec = raw.slice("bytes=".length).split(",")[0].trim();
+  const dashIndex = spec.indexOf("-");
+
+  if (dashIndex < 0) return null;
+
+  const startText = spec.slice(0, dashIndex).trim();
+  const endText = spec.slice(dashIndex + 1).trim();
+  let start;
+  let end;
+
+  if (startText === "") {
+    const suffix = Number(endText);
+
+    if (!Number.isInteger(suffix) || suffix <= 0 || total <= 0) return null;
+
+    start = Math.max(total - suffix, 0);
+    end = total - 1;
+  } else {
+    start = Number(startText);
+
+    if (!Number.isInteger(start) || start < 0 || start >= total) return null;
+
+    if (endText === "") {
+      end = total - 1;
+    } else {
+      end = Number(endText);
+
+      if (!Number.isInteger(end) || end < start) return null;
+
+      end = Math.min(end, total - 1);
+    }
+  }
+
+  return { start, end };
 }
 
 export function registerPayDisplayRoutes(app) {
@@ -88,9 +134,20 @@ export function registerPayDisplayRoutes(app) {
   app.get(
     "/api/pay-display/settings",
     { preHandler: requireView },
-    async () => ({
-      idleImage: await getPayDisplayIdleImageMeta(),
-    })
+    async () => {
+      let idleVideos = [];
+
+      try {
+        idleVideos = await listPayDisplayIdleVideos();
+      } catch (error) {
+        if (error?.code !== "42P01") throw error;
+      }
+
+      return {
+        idleImage: await getPayDisplayIdleImageMeta(),
+        idleVideos,
+      };
+    }
   );
 
   app.put(
@@ -139,6 +196,56 @@ export function registerPayDisplayRoutes(app) {
       });
 
       return { idleImage: null };
+    }
+  );
+
+  app.post(
+    "/api/pay-display/idle-videos",
+    { preHandler: requireManage },
+    async (request) => {
+      const employee = request.staff?.employee || null;
+      const idleVideo = await savePayDisplayIdleVideo({
+        data: request.body,
+        filename: request.query?.filename || "",
+        employee,
+      });
+
+      await writeAuditLog({
+        employee,
+        action: "pay_display.idle_video_upload",
+        targetType: "pay_display_idle_video",
+        targetId: idleVideo.id,
+        detail: {
+          mime: idleVideo.mime || "",
+          name: idleVideo.name || "",
+          size: idleVideo.size || 0,
+        },
+        ip: clientIp(request),
+      });
+
+      return { idleVideo };
+    }
+  );
+
+  app.delete(
+    "/api/pay-display/idle-videos/:videoId",
+    { preHandler: requireManage },
+    async (request) => {
+      const employee = request.staff?.employee || null;
+      const videoId = String(request.params.videoId || "");
+
+      await deletePayDisplayIdleVideo(videoId);
+
+      await writeAuditLog({
+        employee,
+        action: "pay_display.idle_video_delete",
+        targetType: "pay_display_idle_video",
+        targetId: videoId,
+        detail: {},
+        ip: clientIp(request),
+      });
+
+      return { videoId, idleVideo: null };
     }
   );
 
@@ -218,6 +325,55 @@ export function registerPayDisplayRoutes(app) {
       .header("cache-control", "no-store, max-age=0")
       .header("x-content-type-options", "nosniff")
       .send(image.data);
+
+    return reply;
+  });
+
+  app.get("/api/pay-display/idle-videos/:videoId", async (request, reply) => {
+    const meta = await getPayDisplayIdleVideoMeta(request.params.videoId);
+    const total = meta.size;
+    const rangeHeader = request.headers.range;
+
+    reply
+      .header("content-type", meta.mime)
+      .header("accept-ranges", "bytes")
+      .header("cache-control", "public, max-age=86400")
+      .header("x-content-type-options", "nosniff");
+
+    if (rangeHeader) {
+      const range = parseSingleRange(rangeHeader, total);
+
+      if (!range) {
+        reply
+          .code(416)
+          .header("content-range", `bytes */${total}`)
+          .send();
+
+        return reply;
+      }
+
+      const length = range.end - range.start + 1;
+      const chunk = await getPayDisplayIdleVideoChunk(
+        request.params.videoId,
+        range.start,
+        length
+      );
+
+      reply
+        .code(206)
+        .header("content-length", String(chunk.length))
+        .header(
+          "content-range",
+          `bytes ${range.start}-${range.end}/${total}`
+        )
+        .send(chunk);
+
+      return reply;
+    }
+
+    const data = await getPayDisplayIdleVideoChunk(request.params.videoId);
+
+    reply.header("content-length", String(data.length)).send(data);
 
     return reply;
   });

@@ -254,6 +254,8 @@ export function schemaFiles(log = null) {
     join(serverRoot, "sql", "collab.sql"),
     // quests.sql(P23 손님 퀘스트). quest_claims 가 guest_sessions 를 참조하므로 guest.sql 뒤입니다.
     join(serverRoot, "sql", "quests.sql"),
+    // cocktail_jabaekju.sql: 대상 칵테일 카테고리 상품에 '자백주' 옵션을 추가합니다.
+    join(serverRoot, "sql", "cocktail_jabaekju.sql"),
     // pay_display.sql(P24 손님 결제 태블릿). order_sheets/payments 를 참조하므로 맨 마지막입니다.
     join(serverRoot, "sql", "pay_display.sql"),
   ];
