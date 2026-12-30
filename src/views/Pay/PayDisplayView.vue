@@ -44,13 +44,17 @@
             @ended="onVideoEnded"
             @error="onVideoError"
           ></video>
-          <img
-            v-else-if="idleImageUrl"
-            :src="idleImageUrl"
-            class="stage-image"
-            :class="{ contain: phase === 'idle' }"
-            alt="혼자야 안내 화면"
-          />
+          <div v-else-if="activeIdleImageUrl" class="stage-image-slideshow">
+            <transition name="stage-image-fade" appear>
+              <img
+                :key="activeIdleImageKey"
+                :src="activeIdleImageUrl"
+                class="stage-image"
+                :class="{ contain: phase === 'idle' }"
+                alt="혼자야 안내 화면"
+              />
+            </transition>
+          </div>
           <div v-else class="stage-placeholder">
             <template v-if="phase === 'idle'">
               <div class="state-icon" aria-hidden="true">🧾</div>
@@ -247,17 +251,20 @@ import {
   getPayDisplayIdleImageUrl,
   getPayDisplayIdleVideoUrl,
   normalizePayDisplayIdleImage,
+  normalizePayDisplayIdleImages,
   normalizePayDisplayIdleVideos,
 } from "@/lib/payDisplay";
 import { formatPhoneInput, formatPointValue } from "@/lib/points";
 
 const POLL_INTERVAL_MS = 2500;
+const IDLE_IMAGE_SLIDE_INTERVAL_MS = 5000;
 
 const isLoading = ref(true);
 const bootError = ref("");
 const request = ref(null);
 const completedRequest = ref(null);
-const idleImage = ref(null);
+const idleImages = ref([]);
+const activeIdleImageToken = ref("");
 const idleVideos = ref([]);
 const activeVideoId = ref("");
 const failedVideoIds = ref([]);
@@ -270,6 +277,8 @@ let isUnmounted = false;
 let hasLoadedState = false;
 let wakeLock = null;
 let videoSignature = "";
+let idleImageSignature = "";
+let idleImageTimer = null;
 
 const phase = computed(() => {
   if (isLoading.value) return "loading";
@@ -279,7 +288,34 @@ const phase = computed(() => {
   return "idle";
 });
 
-const idleImageUrl = computed(() => getPayDisplayIdleImageUrl(idleImage.value));
+function idleImageKeyOf(image) {
+  if (!image) return "";
+
+  const id = String(image.id || "").trim();
+
+  if (id) return `id:${id}`;
+
+  return `legacy:${image.updatedAt || image.name || ""}`;
+}
+
+const activeIdleImage = computed(() => {
+  const images = idleImages.value;
+
+  if (!images.length) return null;
+
+  return (
+    images.find(
+      (image) => idleImageKeyOf(image) === activeIdleImageToken.value
+    ) || images[0]
+  );
+});
+
+const activeIdleImageKey = computed(() =>
+  idleImageKeyOf(activeIdleImage.value)
+);
+const activeIdleImageUrl = computed(() =>
+  getPayDisplayIdleImageUrl(activeIdleImage.value)
+);
 
 const playableVideos = computed(() =>
   idleVideos.value.filter((video) => !failedVideoIds.value.includes(video.id))
@@ -468,13 +504,104 @@ function handleViewerInteraction() {
   }
 }
 
+function preloadIdleImage(image) {
+  if (!image || typeof window === "undefined") return;
+
+  const url = getPayDisplayIdleImageUrl(image);
+
+  if (!url) return;
+
+  const preloader = new window.Image();
+  preloader.decoding = "async";
+  preloader.src = url;
+}
+
+function nextIdleImage() {
+  const images = idleImages.value;
+
+  if (images.length < 2) return null;
+
+  const currentIndex = images.findIndex(
+    (image) => idleImageKeyOf(image) === activeIdleImageKey.value
+  );
+  const nextIndex = (Math.max(currentIndex, 0) + 1) % images.length;
+
+  return images[nextIndex] || null;
+}
+
+function preloadNextIdleImage() {
+  preloadIdleImage(nextIdleImage());
+}
+
+function advanceIdleImageSlide() {
+  if (activeVideo.value) return;
+
+  const next = nextIdleImage();
+
+  if (!next) return;
+
+  activeIdleImageToken.value = idleImageKeyOf(next);
+  preloadNextIdleImage();
+}
+
+function startIdleImageSlideshow() {
+  if (idleImageTimer || isUnmounted) return;
+
+  idleImageTimer = setInterval(
+    advanceIdleImageSlide,
+    IDLE_IMAGE_SLIDE_INTERVAL_MS
+  );
+}
+
+function stopIdleImageSlideshow() {
+  if (!idleImageTimer) return;
+
+  clearInterval(idleImageTimer);
+  idleImageTimer = null;
+}
+
+function applyIdleImages(raw, legacyRaw) {
+  const images = normalizePayDisplayIdleImages(raw);
+
+  if (images.length === 0) {
+    const legacyImage = normalizePayDisplayIdleImage(legacyRaw);
+
+    if (legacyImage) images.push(legacyImage);
+  }
+
+  const signature = images
+    .map(
+      (image) =>
+        `${idleImageKeyOf(image)}:${image.updatedAt || ""}:${
+          image.sortOrder || 0
+        }`
+    )
+    .join("|");
+
+  if (signature === idleImageSignature) return;
+
+  idleImageSignature = signature;
+  idleImages.value = images;
+
+  const validKeys = new Set(images.map((image) => idleImageKeyOf(image)));
+
+  if (
+    !activeIdleImageToken.value ||
+    !validKeys.has(activeIdleImageToken.value)
+  ) {
+    activeIdleImageToken.value = images[0] ? idleImageKeyOf(images[0]) : "";
+  }
+
+  preloadNextIdleImage();
+}
+
 function applyState(data) {
   if (!data || typeof data !== "object") return;
 
   bootError.value = "";
   syncError.value = "";
   hasLoadedState = true;
-  idleImage.value = normalizePayDisplayIdleImage(data.idleImage);
+  applyIdleImages(data.idleImages, data.idleImage);
   applyIdleVideos(data.idleVideos);
 
   const nextRequest = data.request || null;
@@ -572,11 +699,13 @@ function handleVisibilityChange() {
   if (document.visibilityState === "hidden") {
     clearTimeout(pollTimer);
     pollTimer = null;
+    stopIdleImageSlideshow();
     releaseWakeLock();
     return;
   }
 
   requestWakeLock();
+  startIdleImageSlideshow();
   startVideoPlayback();
   pollOnce();
 }
@@ -595,6 +724,7 @@ onMounted(async () => {
   }
 
   requestWakeLock();
+  startIdleImageSlideshow();
   await pollOnce();
 });
 
@@ -602,6 +732,7 @@ onUnmounted(() => {
   isUnmounted = true;
   clearTimeout(pollTimer);
   pollTimer = null;
+  stopIdleImageSlideshow();
 
   if (typeof document !== "undefined") {
     document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -1143,6 +1274,27 @@ onUnmounted(() => {
 .stage-image.contain {
   background: #000000;
   object-fit: contain;
+}
+
+.stage-image-slideshow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.stage-image-slideshow .stage-image {
+  position: absolute;
+  inset: 0;
+}
+
+.stage-image-fade-enter-active,
+.stage-image-fade-leave-active {
+  transition: opacity 0.7s ease;
+}
+
+.stage-image-fade-enter-from,
+.stage-image-fade-leave-to {
+  opacity: 0;
 }
 
 .stage-placeholder {

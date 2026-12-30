@@ -35,6 +35,7 @@ const ONLINE_WINDOW_MS = 45 * 1000;
 const PAIR_FAILURE_LIMIT = 15;
 const PAIR_FAILURE_WINDOW_MS = 10 * 60 * 1000;
 const IDLE_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+const IDLE_IMAGE_MAX_COUNT = 12;
 const IDLE_IMAGE_NAME_MAX = 120;
 const IDLE_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
 const IDLE_VIDEO_MAX_COUNT = 12;
@@ -271,7 +272,7 @@ function toCustomerRequest(row) {
   };
 }
 
-function toIdleImageDto(row) {
+function toLegacyIdleImageDto(row) {
   if (!row || !row.idle_image_updated_at) return null;
 
   return {
@@ -279,6 +280,20 @@ function toIdleImageDto(row) {
     name: row.idle_image_name || "",
     size: Number(row.idle_image_size || 0),
     updatedAt: row.idle_image_updated_at,
+  };
+}
+
+function toIdleImageDto(row) {
+  if (!row) return null;
+
+  return {
+    id: row.id,
+    name: row.name || "",
+    mime: row.mime || "",
+    size: Number(row.size || 0),
+    sortOrder: Number(row.sort_order || 0),
+    createdAt: row.created_at || null,
+    updatedAt: row.updated_at || null,
   };
 }
 
@@ -630,8 +645,8 @@ export async function cancelPaymentRequest(requestId) {
   return toStaffRequest(rows[0]);
 }
 
-// ── 손님 대기 화면 이미지 ────────────────────────────────────────────────────
-export async function getPayDisplayIdleImageMeta() {
+// ── 손님 대기 화면 이미지(이전 단일 저장소, 호환용) ────────────────────────────
+export async function getLegacyPayDisplayIdleImageMeta() {
   const { rows } = await pool.query(
     `select idle_image_mime, idle_image_name, idle_image_size, idle_image_updated_at
        from public.pay_display_settings
@@ -639,10 +654,10 @@ export async function getPayDisplayIdleImageMeta() {
         and idle_image_data is not null`
   );
 
-  return toIdleImageDto(rows[0]);
+  return toLegacyIdleImageDto(rows[0]);
 }
 
-export async function getPayDisplayIdleImage() {
+export async function getLegacyPayDisplayIdleImage() {
   const { rows } = await pool.query(
     `select idle_image_data, idle_image_mime
        from public.pay_display_settings
@@ -665,7 +680,7 @@ export async function getPayDisplayIdleImage() {
   };
 }
 
-export async function savePayDisplayIdleImage({
+export async function saveLegacyPayDisplayIdleImage({
   data,
   filename = "",
   employee = null,
@@ -713,13 +728,133 @@ export async function savePayDisplayIdleImage({
     [data, mime, safeName, data.length, updatedBy, updatedById]
   );
 
-  return toIdleImageDto(rows[0]);
+  return toLegacyIdleImageDto(rows[0]);
 }
 
-export async function deletePayDisplayIdleImage() {
+export async function deleteLegacyPayDisplayIdleImage() {
   await pool.query(
     `delete from public.pay_display_settings where id = 1`
   );
+}
+
+// ── 손님 대기 화면 이미지(슬라이드쇼 목록) ─────────────────────────────────────
+export async function listPayDisplayIdleImages() {
+  const { rows } = await pool.query(
+    `select id, name, mime, size, sort_order, created_at, updated_at
+       from public.pay_display_idle_images
+      order by sort_order asc, created_at asc, id asc`
+  );
+
+  return rows.map(toIdleImageDto);
+}
+
+export async function getPayDisplayIdleImage(imageId) {
+  const safeId = String(imageId || "").trim();
+
+  if (!safeId) {
+    throw new HttpError(404, "HJ404", "등록된 대기 화면 이미지가 없어요.");
+  }
+
+  const { rows } = await pool.query(
+    `select data, mime
+       from public.pay_display_idle_images
+      where id::text = $1`,
+    [safeId]
+  );
+  const row = rows[0];
+
+  if (!row || !row.data) {
+    throw new HttpError(404, "HJ404", "등록된 대기 화면 이미지가 없어요.");
+  }
+
+  return {
+    data: row.data,
+    mime: row.mime || "application/octet-stream",
+  };
+}
+
+export async function savePayDisplayIdleImage({
+  data,
+  filename = "",
+  employee = null,
+}) {
+  if (!Buffer.isBuffer(data) || data.length === 0) {
+    throw new HttpError(400, "HJ400", "이미지 파일이 비어 있어요.");
+  }
+
+  if (data.length > IDLE_IMAGE_MAX_BYTES) {
+    throw new HttpError(
+      413,
+      "HJ413",
+      "이미지는 5MB 이하만 올릴 수 있어요."
+    );
+  }
+
+  const mime = detectImageMime(data);
+
+  if (!mime) {
+    throw new HttpError(
+      400,
+      "HJ400",
+      "JPG, PNG, WebP, GIF 이미지만 올릴 수 있어요."
+    );
+  }
+
+  const { rows: countRows } = await pool.query(
+    `select count(*)::int as count from public.pay_display_idle_images`
+  );
+
+  if (Number(countRows[0]?.count || 0) >= IDLE_IMAGE_MAX_COUNT) {
+    throw new HttpError(
+      400,
+      "HJ400",
+      `대기 화면 이미지는 최대 ${IDLE_IMAGE_MAX_COUNT}개까지 등록할 수 있어요.`
+    );
+  }
+
+  const fallbackName =
+    mime === "image/jpeg"
+      ? "standby-image.jpg"
+      : mime === "image/png"
+        ? "standby-image.png"
+        : mime === "image/webp"
+          ? "standby-image.webp"
+          : "standby-image.gif";
+  const safeName = trimText(filename, IDLE_IMAGE_NAME_MAX) || fallbackName;
+  const uploadedBy = employee?.name || employee?.loginId || "";
+  const uploadedById = employee?.id ? String(employee.id) : "";
+  const { rows } = await pool.query(
+    `insert into public.pay_display_idle_images
+       (data, mime, name, size, sort_order, uploaded_by, uploaded_by_id)
+     values
+       ($1, $2, $3, $4,
+        coalesce((select max(sort_order)
+                    from public.pay_display_idle_images), 0) + 1,
+        $5, $6)
+     returning id, name, mime, size, sort_order, created_at, updated_at`,
+    [data, mime, safeName, data.length, uploadedBy, uploadedById]
+  );
+
+  return toIdleImageDto(rows[0]);
+}
+
+export async function deletePayDisplayIdleImage(imageId) {
+  const safeId = String(imageId || "").trim();
+
+  if (!safeId) {
+    throw new HttpError(404, "HJ404", "등록된 대기 화면 이미지가 없어요.");
+  }
+
+  const { rows } = await pool.query(
+    `delete from public.pay_display_idle_images
+      where id::text = $1
+      returning id`,
+    [safeId]
+  );
+
+  if (rows.length === 0) {
+    throw new HttpError(404, "HJ404", "등록된 대기 화면 이미지가 없어요.");
+  }
 }
 
 // ── 손님 대기 화면 영상 ──────────────────────────────────────────────────────
@@ -878,12 +1013,19 @@ export async function getCustomerPayState() {
   await closeStaleRequests();
 
   let idleImage = null;
+  let idleImages = [];
   let idleVideos = [];
 
   try {
-    idleImage = await getPayDisplayIdleImageMeta();
+    idleImage = await getLegacyPayDisplayIdleImageMeta();
   } catch (error) {
     // 스키마 반영 전(배포 직후)에도 손님 결제 화면 자체는 계속 동작해야 합니다.
+    if (error?.code !== "42P01") throw error;
+  }
+
+  try {
+    idleImages = await listPayDisplayIdleImages();
+  } catch (error) {
     if (error?.code !== "42P01") throw error;
   }
 
@@ -923,6 +1065,7 @@ export async function getCustomerPayState() {
     request: active ? toCustomerRequest(active) : null,
     completedRequest: completed ? toCustomerRequest(completed) : null,
     idleImage,
+    idleImages,
     idleVideos,
   };
 }

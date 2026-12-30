@@ -9,19 +9,23 @@ import { createStaffGuard } from "../../auth/sessions.js";
 import {
   cancelPaymentRequest,
   createPairingCode,
+  deleteLegacyPayDisplayIdleImage,
   deletePayDisplayIdleImage,
   deletePayDisplayIdleVideo,
   getCustomerPayState,
+  getLegacyPayDisplayIdleImage,
+  getLegacyPayDisplayIdleImageMeta,
   getPayDisplayIdleImage,
-  getPayDisplayIdleImageMeta,
   getPayDisplayIdleVideoChunk,
   getPayDisplayIdleVideoMeta,
   listActivePaymentRequests,
   listPayDevices,
+  listPayDisplayIdleImages,
   listPayDisplayIdleVideos,
   lookupCustomerPointsForRequest,
   pairDevice,
   revokePayDevice,
+  saveLegacyPayDisplayIdleImage,
   savePayDisplayIdleImage,
   savePayDisplayIdleVideo,
   sendPaymentRequest,
@@ -135,7 +139,15 @@ export function registerPayDisplayRoutes(app) {
     "/api/pay-display/settings",
     { preHandler: requireView },
     async () => {
+      let idleImages = [];
       let idleVideos = [];
+
+      try {
+        idleImages = await listPayDisplayIdleImages();
+      } catch (error) {
+        // 스키마 반영 전(배포 직후)에도 설정 조회 자체는 계속 동작해야 합니다.
+        if (error?.code !== "42P01") throw error;
+      }
 
       try {
         idleVideos = await listPayDisplayIdleVideos();
@@ -144,9 +156,60 @@ export function registerPayDisplayRoutes(app) {
       }
 
       return {
-        idleImage: await getPayDisplayIdleImageMeta(),
+        idleImage: await getLegacyPayDisplayIdleImageMeta(),
+        idleImages,
         idleVideos,
       };
+    }
+  );
+
+  app.post(
+    "/api/pay-display/idle-images",
+    { preHandler: requireManage },
+    async (request) => {
+      const employee = request.staff?.employee || null;
+      const idleImage = await savePayDisplayIdleImage({
+        data: request.body,
+        filename: request.query?.filename || "",
+        employee,
+      });
+
+      await writeAuditLog({
+        employee,
+        action: "pay_display.idle_image_upload",
+        targetType: "pay_display_idle_image",
+        targetId: idleImage.id,
+        detail: {
+          mime: idleImage.mime || "",
+          name: idleImage.name || "",
+          size: idleImage.size || 0,
+        },
+        ip: clientIp(request),
+      });
+
+      return { idleImage };
+    }
+  );
+
+  app.delete(
+    "/api/pay-display/idle-images/:imageId",
+    { preHandler: requireManage },
+    async (request) => {
+      const employee = request.staff?.employee || null;
+      const imageId = String(request.params.imageId || "");
+
+      await deletePayDisplayIdleImage(imageId);
+
+      await writeAuditLog({
+        employee,
+        action: "pay_display.idle_image_delete",
+        targetType: "pay_display_idle_image",
+        targetId: imageId,
+        detail: {},
+        ip: clientIp(request),
+      });
+
+      return { imageId, idleImage: null };
     }
   );
 
@@ -155,7 +218,7 @@ export function registerPayDisplayRoutes(app) {
     { preHandler: requireManage },
     async (request) => {
       const employee = request.staff?.employee || null;
-      const idleImage = await savePayDisplayIdleImage({
+      const idleImage = await saveLegacyPayDisplayIdleImage({
         data: request.body,
         filename: request.query?.filename || "",
         employee,
@@ -184,7 +247,7 @@ export function registerPayDisplayRoutes(app) {
     async (request) => {
       const employee = request.staff?.employee || null;
 
-      await deletePayDisplayIdleImage();
+      await deleteLegacyPayDisplayIdleImage();
 
       await writeAuditLog({
         employee,
@@ -318,11 +381,24 @@ export function registerPayDisplayRoutes(app) {
   });
 
   app.get("/api/pay-display/idle-image", async (request, reply) => {
-    const image = await getPayDisplayIdleImage();
+    const image = await getLegacyPayDisplayIdleImage();
 
     reply
       .header("content-type", image.mime)
       .header("cache-control", "no-store, max-age=0")
+      .header("x-content-type-options", "nosniff")
+      .send(image.data);
+
+    return reply;
+  });
+
+  app.get("/api/pay-display/idle-images/:imageId", async (request, reply) => {
+    const image = await getPayDisplayIdleImage(request.params.imageId);
+
+    reply
+      .header("content-type", image.mime)
+      .header("content-length", String(image.data.length))
+      .header("cache-control", "public, max-age=86400")
       .header("x-content-type-options", "nosniff")
       .send(image.data);
 

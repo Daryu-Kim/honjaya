@@ -127,7 +127,7 @@ create table if not exists public.print_jobs (
 create index if not exists print_jobs_status_created_idx
   on public.print_jobs (status, created_at);
 
--- ── 손님 대기 화면 설정(표시할 계산서가 없을 때 보여 줄 이미지) ────────────────
+-- ── 손님 대기 화면 설정(이전 단일 이미지 저장소, 호환용) ───────────────────────
 create table if not exists public.pay_display_settings (
   id                    integer primary key check (id = 1),
   idle_image_data       bytea,
@@ -139,6 +139,60 @@ create table if not exists public.pay_display_settings (
   updated_by_id         text not null default '',
   updated_at            timestamptz not null default now()
 );
+
+-- ── 손님 대기 화면 이미지(페이드 슬라이드쇼 목록) ──────────────────────────────
+create table if not exists public.pay_display_idle_images (
+  id              uuid primary key default gen_random_uuid(),
+  data            bytea not null,
+  mime            text not null default '',
+  name            text not null default '',
+  size            integer not null default 0,
+  sort_order      integer not null default 0,
+  uploaded_by     text not null default '',
+  uploaded_by_id  text not null default '',
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+create index if not exists pay_display_idle_images_order_idx
+  on public.pay_display_idle_images (sort_order, created_at);
+
+-- 기존 단일 대기 이미지는 새 슬라이드쇼 목록으로 한 번만 옮깁니다.
+do $$
+declare
+  legacy record;
+begin
+  select idle_image_data, idle_image_mime, idle_image_name, idle_image_size,
+         idle_image_updated_at, updated_by, updated_by_id, updated_at
+    into legacy
+    from public.pay_display_settings
+   where id = 1
+     and idle_image_data is not null;
+
+  if found then
+    insert into public.pay_display_idle_images
+      (data, mime, name, size, sort_order, uploaded_by, uploaded_by_id,
+       created_at, updated_at)
+    values
+      (legacy.idle_image_data,
+       legacy.idle_image_mime,
+       legacy.idle_image_name,
+       legacy.idle_image_size,
+       1,
+       legacy.updated_by,
+       legacy.updated_by_id,
+       coalesce(legacy.idle_image_updated_at, legacy.updated_at, now()),
+       coalesce(legacy.idle_image_updated_at, legacy.updated_at, now()));
+
+    update public.pay_display_settings
+       set idle_image_data = null,
+           idle_image_mime = '',
+           idle_image_name = '',
+           idle_image_size = 0,
+           idle_image_updated_at = null
+     where id = 1;
+  end if;
+end $$;
 
 -- ── 손님 대기 화면 영상(음소거 반복 재생 목록) ──────────────────────────────
 create table if not exists public.pay_display_idle_videos (

@@ -58,9 +58,10 @@
         <div>
           <h2>대기 화면 이미지</h2>
           <p class="panel-desc">
-            손님 태블릿에 표시할 계산서가 없을 때 토스 단말기 화면처럼 보여 줄
-            이미지를 등록해요. JPG·PNG·WebP·GIF 형식, 5MB 이하 파일을 올려
-            주세요.
+            손님 태블릿에 표시할 계산서가 없을 때 등록한 이미지를 페이드
+            전환으로 번갈아 보여 줘요. JPG·PNG·WebP·GIF 형식, 이미지당 5MB 이하,
+            최대
+            {{ IDLE_IMAGE_MAX_COUNT }}개까지 올릴 수 있어요.
           </p>
         </div>
 
@@ -69,26 +70,26 @@
             ref="idleImageInput"
             type="file"
             class="idle-image-file-input"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            :disabled="!canManage || idleImageBusy"
+            accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
+            multiple
+            :disabled="
+              !canManage ||
+              idleImagesBusy ||
+              idleImages.length >= IDLE_IMAGE_MAX_COUNT
+            "
             @change="handleIdleImageFileChange"
           />
           <button
             type="button"
             class="primary-button"
-            :disabled="!canManage || idleImageBusy"
+            :disabled="
+              !canManage ||
+              idleImagesBusy ||
+              idleImages.length >= IDLE_IMAGE_MAX_COUNT
+            "
             @click="openIdleImagePicker"
           >
             {{ idleImageButtonLabel }}
-          </button>
-          <button
-            v-if="idleImage"
-            type="button"
-            class="danger-button"
-            :disabled="!canManage || idleImageBusy"
-            @click="removeIdleImage"
-          >
-            삭제
           </button>
         </div>
       </div>
@@ -96,6 +97,13 @@
       <p v-if="!canManage" class="panel-hint">
         대기 화면 이미지 등록·삭제는 '결제 처리(payment.manage)' 권한이 있는
         직원만 할 수 있어요.
+      </p>
+      <p
+        v-else-if="idleImages.length >= IDLE_IMAGE_MAX_COUNT"
+        class="panel-hint"
+      >
+        대기 화면 이미지는 최대 {{ IDLE_IMAGE_MAX_COUNT }}개까지 등록할 수
+        있어요.
       </p>
 
       <p v-if="idleImageMessage" class="panel-hint print-test-message">
@@ -111,31 +119,50 @@
       <p v-else-if="isLoadingIdleImage" class="state-box">
         대기 화면 이미지를 불러오는 중이에요.
       </p>
-      <p v-else-if="!idleImage" class="state-box">
+      <p v-else-if="idleImages.length === 0" class="state-box">
         등록된 대기 화면 이미지가 없어요. 이미지를 올리면 손님 태블릿의 대기
-        화면에 표시돼요.
+        화면에서 페이드 슬라이드쇼로 표시돼요.
       </p>
 
-      <div v-else class="idle-image-preview">
-        <img :src="idleImageUrl" alt="손님 태블릿 대기 화면 미리보기" />
-        <dl class="device-meta">
-          <div>
-            <dt>파일명</dt>
-            <dd>{{ idleImage.name || "-" }}</dd>
-          </div>
-          <div>
-            <dt>형식</dt>
-            <dd>{{ idleImage.mime || "-" }}</dd>
-          </div>
-          <div>
-            <dt>크기</dt>
-            <dd>{{ formatFileSize(idleImage.size) }}</dd>
-          </div>
-          <div>
-            <dt>변경 시각</dt>
-            <dd>{{ formatDateTime(idleImage.updatedAt) }}</dd>
-          </div>
-        </dl>
+      <div v-else-if="!isLoadingIdleImage" class="idle-image-grid">
+        <article
+          v-for="(image, index) in idleImages"
+          :key="idleImageKey(image, index)"
+          class="idle-image-card"
+        >
+          <img
+            :src="getPayDisplayIdleImageUrl(image)"
+            :alt="`손님 태블릿 대기 화면 미리보기 ${index + 1}`"
+          />
+          <dl class="idle-image-meta">
+            <div>
+              <dt>파일명</dt>
+              <dd>{{ image.name || "-" }}</dd>
+            </div>
+            <div>
+              <dt>형식</dt>
+              <dd>{{ image.mime || "-" }}</dd>
+            </div>
+            <div>
+              <dt>크기</dt>
+              <dd>{{ formatFileSize(image.size) }}</dd>
+            </div>
+            <div>
+              <dt>등록 시각</dt>
+              <dd>{{ formatDateTime(image.createdAt || image.updatedAt) }}</dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            class="danger-button idle-image-delete"
+            :disabled="!canManage || idleImagesBusy || Boolean(busyImageId)"
+            @click="removeIdleImage(image, index)"
+          >
+            {{
+              busyImageId === idleImageKey(image, index) ? "삭제 중..." : "삭제"
+            }}
+          </button>
+        </article>
       </div>
     </section>
 
@@ -560,6 +587,7 @@ import { hasPermission } from "@/lib/staffAuth.js";
 import { resolvePublicOrigin } from "@/lib/seatQr";
 import { subscribeTable } from "@/lib/supabase";
 import {
+  PAY_DISPLAY_IDLE_IMAGE_MAX_COUNT,
   cancelPrintJob,
   createTestPrintJob,
   deletePayDisplayIdleImage,
@@ -601,17 +629,19 @@ const PRINT_JOB_STATUS_CLASSES = {
   CANCELED: "canceled",
 };
 const IDLE_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+const IDLE_IMAGE_MAX_COUNT = PAY_DISPLAY_IDLE_IMAGE_MAX_COUNT;
 const IDLE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const IDLE_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
 const IDLE_VIDEO_MAX_COUNT = 12;
 const IDLE_VIDEO_TYPES = ["video/mp4", "video/webm"];
 
 const idleImageInput = ref(null);
-const idleImage = ref(null);
+const idleImages = ref([]);
 const isLoadingIdleImage = ref(true);
-const idleImageBusy = ref(false);
+const idleImagesBusy = ref(false);
 const idleImageError = ref("");
 const idleImageMessage = ref("");
+const busyImageId = ref("");
 
 const idleVideoInput = ref(null);
 const idleVideos = ref([]);
@@ -640,10 +670,9 @@ const manualApprovalNo = ref("");
 
 const canManage = computed(() => hasPermission("payment.manage"));
 const payPageUrl = computed(() => `${resolvePublicOrigin()}/pay`);
-const idleImageUrl = computed(() => getPayDisplayIdleImageUrl(idleImage.value));
 const idleImageButtonLabel = computed(() => {
-  if (idleImageBusy.value) return "처리 중...";
-  return idleImage.value ? "이미지 변경" : "이미지 올리기";
+  if (idleImagesBusy.value) return "이미지 올리는 중...";
+  return "이미지 추가";
 });
 const idleVideoButtonLabel = computed(() => {
   if (idleVideosBusy.value) return "영상 올리는 중...";
@@ -682,6 +711,28 @@ function formatFileSize(value) {
   return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
 }
 
+function idleImageKey(image, index = 0) {
+  const id = String(image?.id || "").trim();
+
+  if (id) return id;
+
+  return `legacy-${image?.updatedAt || image?.name || index}`;
+}
+
+function isAllowedIdleImageFile(file) {
+  const type = String(file?.type || "")
+    .trim()
+    .toLowerCase();
+
+  if (type) return IDLE_IMAGE_TYPES.includes(type);
+
+  const name = String(file?.name || "")
+    .trim()
+    .toLowerCase();
+
+  return /\.(jpe?g|png|webp|gif)$/.test(name);
+}
+
 async function loadIdleImage({ silent = false } = {}) {
   if (!silent) {
     isLoadingIdleImage.value = true;
@@ -690,7 +741,12 @@ async function loadIdleImage({ silent = false } = {}) {
 
   try {
     const settings = await fetchPayDisplaySettings();
-    idleImage.value = settings.idleImage;
+    idleImages.value =
+      settings.idleImages.length > 0
+        ? settings.idleImages
+        : settings.idleImage
+        ? [settings.idleImage]
+        : [];
     idleVideos.value = settings.idleVideos;
     idleImageError.value = "";
     idleVideosError.value = "";
@@ -698,7 +754,7 @@ async function loadIdleImage({ silent = false } = {}) {
     console.error("대기 화면 설정 조회 실패:", error);
 
     if (!silent) {
-      idleImage.value = null;
+      idleImages.value = [];
       idleVideos.value = [];
       idleImageError.value =
         error?.message || "대기 화면 설정을 불러오지 못했어요.";
@@ -710,7 +766,13 @@ async function loadIdleImage({ silent = false } = {}) {
 }
 
 function openIdleImagePicker() {
-  if (!canManage.value || idleImageBusy.value) return;
+  if (
+    !canManage.value ||
+    idleImagesBusy.value ||
+    idleImages.value.length >= IDLE_IMAGE_MAX_COUNT
+  ) {
+    return;
+  }
 
   idleImageError.value = "";
   idleImageMessage.value = "";
@@ -719,56 +781,113 @@ function openIdleImagePicker() {
 
 async function handleIdleImageFileChange(event) {
   const input = event?.target || null;
-  const file = input?.files?.[0] || null;
+  const files = Array.from(input?.files || []);
 
   if (input) input.value = "";
-  if (!file || !canManage.value || idleImageBusy.value) return;
+  if (!files.length || !canManage.value || idleImagesBusy.value) return;
 
   idleImageError.value = "";
   idleImageMessage.value = "";
 
-  if (file.size > IDLE_IMAGE_MAX_BYTES) {
-    idleImageError.value = "이미지는 5MB 이하만 올릴 수 있어요.";
+  const remaining = IDLE_IMAGE_MAX_COUNT - idleImages.value.length;
+
+  if (files.length > remaining) {
+    idleImageError.value = `대기 화면 이미지는 최대 ${IDLE_IMAGE_MAX_COUNT}개까지 올릴 수 있어요.`;
     return;
   }
 
-  if (file.type && !IDLE_IMAGE_TYPES.includes(file.type)) {
-    idleImageError.value = "JPG, PNG, WebP, GIF 이미지만 올릴 수 있어요.";
-    return;
+  for (const file of files) {
+    if (file.size <= 0) {
+      idleImageError.value = `${file.name || "이미지 파일"}이 비어 있어요.`;
+      return;
+    }
+
+    if (file.size > IDLE_IMAGE_MAX_BYTES) {
+      idleImageError.value = `${
+        file.name || "이미지 파일"
+      }: 이미지는 5MB 이하만 올릴 수 있어요.`;
+      return;
+    }
+
+    if (!isAllowedIdleImageFile(file)) {
+      idleImageError.value = `${
+        file.name || "이미지 파일"
+      }: JPG, PNG, WebP, GIF 이미지만 올릴 수 있어요.`;
+      return;
+    }
   }
 
-  idleImageBusy.value = true;
+  idleImagesBusy.value = true;
+  const failures = [];
+  let successCount = 0;
 
   try {
-    idleImage.value = await uploadPayDisplayIdleImage(file);
-    idleImageMessage.value = "대기 화면 이미지를 등록했어요.";
-  } catch (error) {
-    console.error("대기 화면 이미지 업로드 실패:", error);
-    idleImageError.value =
-      error?.message || "대기 화면 이미지를 등록하지 못했어요.";
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index];
+
+      idleImageMessage.value = `${index + 1}/${
+        files.length
+      } 이미지 올리는 중...`;
+
+      try {
+        const uploaded = await uploadPayDisplayIdleImage(file);
+
+        if (uploaded.id) {
+          idleImages.value = [
+            ...idleImages.value.filter(
+              (item) => Boolean(item.id) && item.id !== uploaded.id
+            ),
+            uploaded,
+          ];
+        } else {
+          idleImages.value = [uploaded];
+        }
+
+        successCount += 1;
+      } catch (error) {
+        console.error("대기 화면 이미지 업로드 실패:", error);
+        failures.push(
+          `${file.name || "이미지 파일"}: ${
+            error?.message || "이미지를 등록하지 못했어요."
+          }`
+        );
+      }
+    }
+
+    idleImageMessage.value =
+      successCount > 0
+        ? `대기 화면 이미지 ${successCount}개를 등록했어요.`
+        : "";
+    idleImageError.value = failures.join(" / ");
   } finally {
-    idleImageBusy.value = false;
+    idleImagesBusy.value = false;
   }
 }
 
-async function removeIdleImage() {
-  if (!canManage.value || idleImageBusy.value || !idleImage.value) return;
-  if (!window.confirm("손님 태블릿 대기 화면 이미지를 삭제할까요?")) return;
+async function removeIdleImage(image, index = 0) {
+  if (!canManage.value || idleImagesBusy.value || busyImageId.value || !image) {
+    return;
+  }
 
-  idleImageBusy.value = true;
+  const key = idleImageKey(image, index);
+  const label = image.name || "대기 화면 이미지";
+
+  if (!window.confirm(`${label}을(를) 삭제할까요?`)) return;
+
+  busyImageId.value = key;
   idleImageError.value = "";
   idleImageMessage.value = "";
 
   try {
-    await deletePayDisplayIdleImage();
-    idleImage.value = null;
+    await deletePayDisplayIdleImage(image);
+    idleImages.value = idleImages.value.filter((item) => item !== image);
     idleImageMessage.value = "대기 화면 이미지를 삭제했어요.";
   } catch (error) {
     console.error("대기 화면 이미지 삭제 실패:", error);
     idleImageError.value =
       error?.message || "대기 화면 이미지를 삭제하지 못했어요.";
   } finally {
-    idleImageBusy.value = false;
+    busyImageId.value = "";
   }
 }
 
@@ -1331,10 +1450,18 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-.idle-image-preview {
+.idle-image-grid {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 14px;
-  padding: 14px;
+}
+
+.idle-image-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 14px;
   background: rgba(0, 0, 0, 0.22);
@@ -1342,11 +1469,45 @@ onBeforeUnmount(() => {
   img {
     display: block;
     width: 100%;
-    height: clamp(220px, 42vh, 360px);
+    aspect-ratio: 16 / 10;
     border-radius: 10px;
     background: #0b0910;
     object-fit: contain;
   }
+}
+
+.idle-image-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+
+  > div {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  dt {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.45);
+  }
+
+  dd {
+    margin: 0;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 1.4;
+    color: rgba(255, 255, 255, 0.82);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.idle-image-delete {
+  align-self: flex-start;
 }
 
 .idle-video-file-input {

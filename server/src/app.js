@@ -184,6 +184,7 @@ export async function buildApp(options = {}) {
         path === "/api/events" ||
         path.startsWith("/api/chat/files/") ||
         path === "/api/pay-display/idle-image" ||
+        path.startsWith("/api/pay-display/idle-images/") ||
         path.startsWith("/api/pay-display/idle-videos/"),
     });
   });
