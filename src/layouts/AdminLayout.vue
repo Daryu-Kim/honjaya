@@ -302,6 +302,13 @@ const menuList = [
     permission: "menu.toggle",
   },
   {
+    to: "/admin/menu-print",
+    label: "종이 메뉴판 출력",
+    description: "A4 메뉴판 미리보기·인쇄",
+    matchStartsWith: "/admin/menu-print",
+    permission: "menu.toggle",
+  },
+  {
     to: "/admin/recipes",
     label: "레시피 관리",
     description: "상품별 레시피 등록/수정/삭제",

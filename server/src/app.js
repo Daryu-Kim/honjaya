@@ -18,6 +18,7 @@ import { registerGuestRoutes } from "./routes/api/guest.js";
 import { registerGiftRoutes } from "./routes/api/gifts.js";
 import { registerMarketingRoutes } from "./routes/api/marketing.js";
 import { registerPayDisplayRoutes } from "./routes/api/payDisplay.js";
+import { registerPaymentReceiptRoutes } from "./routes/api/paymentReceipts.js";
 import { registerPaymentRoutes } from "./routes/api/payments.js";
 import { registerPointRoutes } from "./routes/api/points.js";
 import { registerPrepaidRoutes } from "./routes/api/prepaid.js";
@@ -263,6 +264,7 @@ export async function buildApp(options = {}) {
   registerStaffAuthRoutes(app);
   registerAdminRoutes(app);
   registerPaymentRoutes(app);
+  registerPaymentReceiptRoutes(app);
   registerPayDisplayRoutes(app);
   registerPrintRoutes(app);
   registerCashReceiptRoutes(app);

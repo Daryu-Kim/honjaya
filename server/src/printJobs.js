@@ -25,6 +25,7 @@ export const PAYMENT_METHOD_LABELS = {
   GIFT_CERT: "혼자야 기프티콘",
   PREPAID: "선불권",
   OTHER: "기타",
+  DISCOUNT: "할인 처리",
 };
 
 const CASH_RECEIPT_TYPE_LABELS = {
@@ -157,6 +158,15 @@ export function buildReceiptPrintPayload({
       };
     })
     .filter((row) => row.amount > 0);
+
+  if (payments.length === 0 && totalAmount <= 0) {
+    payments.push({
+      method: "DISCOUNT",
+      methodLabel: getPaymentMethodLabel("DISCOUNT"),
+      amount: 0,
+      approvalNo: "",
+    });
+  }
 
   const tableNumber = trimText(
     finalSheet?.table_number ?? snapshot.tableNumber ?? requestRow?.table_number,
@@ -352,8 +362,12 @@ export async function enqueueTestPrintJob() {
   return toPrintJobDto(rows[0]);
 }
 
-// 관리자 결제 내역에서 완료된 주문서의 영수증을 다시 출력할 때 사용합니다.
-export async function enqueueOrderSheetReceiptPrintJob({ orderSheetId = "" } = {}) {
+// 완료된 주문서의 영수증 스냅샷을 다시 만듭니다.
+// 종이 재출력과 전자 영수증 이미지 생성이 같은 payload 를 사용합니다.
+export async function loadReceiptPayloadForOrderSheet({
+  orderSheetId = "",
+  receiptId = "",
+} = {}) {
   const safeId = trimText(orderSheetId, 100);
 
   if (!safeId) {
@@ -380,8 +394,12 @@ export async function enqueueOrderSheetReceiptPrintJob({ orderSheetId = "" } = {
       order by occurred_at asc, id asc`,
     [safeId]
   );
+  const totalAmount = Number(sheet.total_amount || 0);
 
-  if (sheet.payment_status !== "COMPLETED" || paymentRows.length === 0) {
+  if (
+    sheet.payment_status !== "COMPLETED" ||
+    (paymentRows.length === 0 && totalAmount > 0)
+  ) {
     throw new HttpError(
       409,
       "HJ409",
@@ -406,16 +424,42 @@ export async function enqueueOrderSheetReceiptPrintJob({ orderSheetId = "" } = {
        from public.staff_contract_settings
       where id = true`
   );
-  const { rows: receiptRows } = await pool.query(
-    `select id, cash_receipt_requested, cash_receipt_type, cash_receipt_number,
-            cash_receipt_status, cash_receipt_approval_no
-       from public.payment_receipts
-      where order_sheet_id = $1
-      order by created_at desc
-      limit 1`,
-    [safeId]
-  );
-  const receipt = receiptRows[0] || null;
+
+  const safeReceiptId = trimText(receiptId, 100);
+  let receipt = null;
+
+  if (safeReceiptId) {
+    const { rows: receiptRows } = await pool.query(
+      `select id, cash_receipt_requested, cash_receipt_type, cash_receipt_number,
+              cash_receipt_status, cash_receipt_approval_no, receipt_method,
+              receipt_phone, delivery_status, delivery_provider,
+              delivery_message_id, delivery_error, delivered_at
+         from public.payment_receipts
+        where id = $1
+          and order_sheet_id = $2
+        limit 1`,
+      [safeReceiptId, safeId]
+    );
+    receipt = receiptRows[0] || null;
+
+    if (!receipt) {
+      throw new HttpError(404, "HJ404", "영수증 기록을 찾을 수 없어요.");
+    }
+  } else {
+    const { rows: receiptRows } = await pool.query(
+      `select id, cash_receipt_requested, cash_receipt_type, cash_receipt_number,
+              cash_receipt_status, cash_receipt_approval_no, receipt_method,
+              receipt_phone, delivery_status, delivery_provider,
+              delivery_message_id, delivery_error, delivered_at
+         from public.payment_receipts
+        where order_sheet_id = $1
+        order by created_at desc
+        limit 1`,
+      [safeId]
+    );
+    receipt = receiptRows[0] || null;
+  }
+
   const { rows: requestRows } = await pool.query(
     `select customer_note
        from public.payment_requests
@@ -448,12 +492,21 @@ export async function enqueueOrderSheetReceiptPrintJob({ orderSheetId = "" } = {
     confirmedByName: "",
   });
 
+  return { payload, sheet, receipt, paymentRows };
+}
+
+// 관리자 결제 내역에서 완료된 주문서의 영수증을 다시 출력할 때 사용합니다.
+export async function enqueueOrderSheetReceiptPrintJob({ orderSheetId = "" } = {}) {
+  const { payload, sheet, receipt } = await loadReceiptPayloadForOrderSheet({
+    orderSheetId,
+  });
+
   const { rows: jobRows } = await pool.query(
     `insert into public.print_jobs
        (payment_receipt_id, order_sheet_id, kind, status, payload)
      values ($1, $2, 'RECEIPT', 'PENDING', $3::jsonb)
      returning *`,
-    [receipt?.id || null, safeId, JSON.stringify(payload)]
+    [receipt?.id || null, sheet.id, JSON.stringify(payload)]
   );
 
   return toPrintJobDto(jobRows[0]);

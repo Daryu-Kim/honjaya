@@ -10,6 +10,13 @@
       </div>
 
       <div class="header-right">
+        <button
+          type="button"
+          class="create-button menu-print-button"
+          @click="goMenuPrint"
+        >
+          종이 메뉴판 출력
+        </button>
         <button type="button" class="create-button" @click="goCreate">
           + 상품 등록
         </button>
@@ -388,6 +395,10 @@ function goCreate() {
   router.push("/admin/products/create");
 }
 
+function goMenuPrint() {
+  router.push("/admin/menu-print");
+}
+
 function goEdit(productId) {
   router.push(`/admin/products/${productId}`);
 }
@@ -587,6 +598,12 @@ onUnmounted(() => {
   }
 }
 
+.header-right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .create-button {
   height: 46px;
   padding: 0 18px;
@@ -597,6 +614,12 @@ onUnmounted(() => {
   font-size: 14px;
   font-weight: 800;
   cursor: pointer;
+}
+
+.menu-print-button {
+  border: 1px solid rgba(246, 198, 106, 0.55);
+  background: rgba(246, 198, 106, 0.16);
+  color: #ffe3a8;
 }
 
 .filter-section,

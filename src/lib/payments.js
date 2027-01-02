@@ -62,6 +62,8 @@ export function recordSheetPayment({
   customerName = "",
   marketingConsent = false,
   pointsUsed = 0,
+  receiptMethod = "PAPER",
+  receiptPhone = "",
 }) {
   return apiPost("/api/payments", {
     orderSheetId,
@@ -75,6 +77,8 @@ export function recordSheetPayment({
     customerName,
     marketingConsent,
     pointsUsed,
+    receiptMethod,
+    receiptPhone,
   });
 }
 

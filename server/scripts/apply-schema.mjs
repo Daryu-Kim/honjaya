@@ -258,6 +258,8 @@ export function schemaFiles(log = null) {
     join(serverRoot, "sql", "cocktail_jabaekju.sql"),
     // pay_display.sql(P24 손님 결제 태블릿). order_sheets/payments 를 참조하므로 맨 마지막입니다.
     join(serverRoot, "sql", "pay_display.sql"),
+    // menu_print_receipts.sql: 종이 메뉴판 메타데이터 + 전자 영수증 발송 상태.
+    join(serverRoot, "sql", "menu_print_receipts.sql"),
   ];
 }
 

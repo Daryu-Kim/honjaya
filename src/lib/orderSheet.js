@@ -277,6 +277,8 @@ export async function completeOrderSheetPayment({
   customerName = "",
   marketingConsent = false,
   pointsUsed = 0,
+  receiptMethod = "PAPER",
+  receiptPhone = "",
 }) {
   const safeOrderSheetId = String(orderSheetId || "").trim();
   const safeTableNumber = normalizeTableNumber(tableNumber);
@@ -298,10 +300,6 @@ export async function completeOrderSheetPayment({
     }))
     .filter((entry) => entry.method && entry.amount > 0);
 
-  if (entries.length === 0) {
-    throw new Error("결제 수단별 금액을 1개 이상 입력해주세요.");
-  }
-
   // 할인/최종 금액 검증과 원장 기록은 서버(/api/payments)에서 처리합니다.
   return recordSheetPayment({
     orderSheetId: safeOrderSheetId,
@@ -319,6 +317,8 @@ export async function completeOrderSheetPayment({
     customerName,
     marketingConsent: marketingConsent === true,
     pointsUsed: Number(pointsUsed || 0),
+    receiptMethod,
+    receiptPhone,
   });
 }
 

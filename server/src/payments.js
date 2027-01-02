@@ -34,6 +34,11 @@ import {
   buildReceiptPrintPayload,
   enqueuePrintJob,
 } from "./printJobs.js";
+import {
+  isValidMobilePhone,
+  normalizeReceiptMethod,
+  normalizeReceiptPhone,
+} from "./receipts.js";
 
 export { toBusinessDate };
 
@@ -128,8 +133,8 @@ function computeDiscountTotal(originalAmount, discounts) {
 }
 
 function normalizeEntries(entries) {
-  if (!Array.isArray(entries) || entries.length === 0) {
-    throw new HttpError(400, "HJ400", "결제 수단별 금액을 1개 이상 입력해 주세요.");
+  if (!Array.isArray(entries)) {
+    throw new HttpError(400, "HJ400", "결제 수단별 금액을 입력해 주세요.");
   }
 
   if (entries.length > MAX_ENTRIES) {
@@ -153,10 +158,6 @@ function normalizeEntries(entries) {
       };
     })
     .filter((entry) => entry.amount > 0);
-
-  if (normalized.length === 0) {
-    throw new HttpError(400, "HJ400", "결제 금액을 1원 이상 입력해 주세요.");
-  }
 
   return mergePaymentEntries(normalized);
 }
@@ -339,6 +340,7 @@ async function allocatePaymentAmount(client, { paymentId, orderSheetId, amount }
 }
 
 function paymentStatusFor(totalAmount, settled) {
+  if (totalAmount <= 0) return "COMPLETED";
   if (settled <= 0) return "UNPAID";
   if (settled >= totalAmount) return "COMPLETED";
   return "PARTIAL";
@@ -359,7 +361,13 @@ async function syncSheetPaymentState(client, { orderSheetId, totalAmount, settle
     .filter((split) => split.amount > 0);
 
   const paymentMethod =
-    splits.length === 0 ? "" : splits.length === 1 ? splits[0].method : "MIXED";
+    splits.length === 0
+      ? totalAmount <= 0
+        ? "DISCOUNT"
+        : ""
+      : splits.length === 1
+        ? splits[0].method
+        : "MIXED";
 
   const paymentStatus = paymentStatusFor(totalAmount, settled);
 
@@ -458,6 +466,8 @@ export async function recordPayment({
   customerName = "",
   marketingConsent = false,
   pointsUsed = 0,
+  receiptMethod = "PAPER",
+  receiptPhone = "",
   employee = null,
   ip = "",
   log = null,
@@ -468,11 +478,29 @@ export async function recordPayment({
     throw new HttpError(400, "HJ400", "주문서 번호가 필요해요.");
   }
 
+  const normalizedReceiptMethod = normalizeReceiptMethod(receiptMethod);
+  const normalizedReceiptPhone =
+    normalizedReceiptMethod === "ELECTRONIC"
+      ? normalizeReceiptPhone(receiptPhone)
+      : "";
+
+  if (
+    normalizedReceiptMethod === "ELECTRONIC" &&
+    !isValidMobilePhone(normalizedReceiptPhone)
+  ) {
+    throw new HttpError(
+      400,
+      "HJ400",
+      "전자 영수증을 받을 휴대폰 번호를 정확히 입력해 주세요."
+    );
+  }
+
   const normalizedEntries = normalizeEntries(entries);
   const entryTotal = normalizedEntries.reduce((acc, entry) => acc + entry.amount, 0);
   const safeMemo = trimText(memo, MAX_MEMO);
   const occurredAt = new Date();
   const businessDate = toBusinessDate(occurredAt);
+  const electronicReceipts = [];
 
   const client = await pool.connect();
 
@@ -569,7 +597,15 @@ export async function recordPayment({
       );
     }
 
-    if (totalAmount <= 0) {
+    if (totalAmount > 0 && normalizedEntries.length === 0) {
+      throw new HttpError(
+        400,
+        "HJ400",
+        "결제 수단별 금액을 1개 이상 입력해 주세요."
+      );
+    }
+
+    if (totalAmount <= 0 && entryTotal > 0) {
       throw new HttpError(400, "HJ400", "결제할 금액이 없어요.");
     }
 
@@ -581,16 +617,18 @@ export async function recordPayment({
     const { settled } = await readSettledAmount(client, safeId);
     const remainingBefore = totalAmount - settled;
 
-    if (remainingBefore <= 0) {
-      throw new HttpError(409, "HJ409", "이미 전액 결제된 주문서예요.");
-    }
+    if (totalAmount > 0) {
+      if (remainingBefore <= 0) {
+        throw new HttpError(409, "HJ409", "이미 전액 결제된 주문서예요.");
+      }
 
-    if (entryTotal > remainingBefore) {
-      throw new HttpError(
-        400,
-        "HJ400",
-        `결제 금액이 남은 금액(${remainingBefore.toLocaleString("ko-KR")}원)을 넘었어요.`
-      );
+      if (entryTotal > remainingBefore) {
+        throw new HttpError(
+          400,
+          "HJ400",
+          `결제 금액이 남은 금액(${remainingBefore.toLocaleString("ko-KR")}원)을 넘었어요.`
+        );
+      }
     }
 
     // 선불권은 회원 귀속이라 전화번호가 필수입니다. 잔액은 결제 트랜잭션 안에서 차감합니다.
@@ -841,14 +879,15 @@ export async function recordPayment({
       const finalSheet = finalSheetRows[0] || {};
       const confirmedByName = employee?.name || employee?.loginId || "";
 
-      const enqueueReceiptForRow = async (requestRow, receiptRow) => {
-        if (!receiptRow) return;
+      const buildPayloadForReceipt = (requestRow, receiptRow) => {
+        if (!receiptRow) return null;
 
         const requestSnapshot =
           requestRow?.snapshot && typeof requestRow.snapshot === "object"
             ? requestRow.snapshot
             : {};
-        const payload = buildReceiptPrintPayload({
+
+        return buildReceiptPrintPayload({
           receiptId: receiptRow.id,
           orderSheetId: safeId,
           requestRow: {
@@ -864,35 +903,29 @@ export async function recordPayment({
           paidAt: occurredAt,
           confirmedByName,
         });
-
-        // 손님 화면 조작 여부와 관계없이 결제 완료 시 항상 영수증을 출력합니다.
-        // (프린터·에이전트가 없는 매장에서는 PENDING 으로 남고, 관리자 화면에서 취소할 수 있어요.)
-        await enqueuePrintJob(client, {
-          paymentReceiptId: receiptRow.id,
-          orderSheetId: safeId,
-          kind: "RECEIPT",
-          payload,
-        });
       };
 
-      for (const requestRow of completedRequests) {
-        const cashReceiptRequested = requestRow.cash_receipt_requested === true;
-
+      const insertReceiptRow = async (requestRow, method, phone, deliveryStatus) => {
+        const cashReceiptRequested = requestRow?.cash_receipt_requested === true;
         const { rows: insertedReceipts } = await client.query(
           `insert into public.payment_receipts
              (payment_request_id, order_sheet_id, payment_id, receipt_requested,
               cash_receipt_requested, cash_receipt_type, cash_receipt_number,
-              cash_receipt_status, business_snapshot)
-           values ($1, $2, $3, true, $4, $5, $6, $7, $8::jsonb)
+              cash_receipt_status, receipt_method, receipt_phone, delivery_status,
+              business_snapshot)
+           values ($1, $2, $3, true, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
            returning id`,
           [
-            requestRow.id,
+            requestRow?.id || null,
             safeId,
             insertedPaymentIds[0] || null,
             cashReceiptRequested,
-            requestRow.cash_receipt_type || "",
-            requestRow.cash_receipt_number || "",
+            requestRow?.cash_receipt_type || "",
+            requestRow?.cash_receipt_number || "",
             cashReceiptRequested ? "REQUESTED" : "NONE",
+            method,
+            phone,
+            deliveryStatus,
             JSON.stringify(businessSnapshot),
           ]
         );
@@ -902,25 +935,66 @@ export async function recordPayment({
           cashReceiptIds.push(receiptRow.id);
         }
 
-        await enqueueReceiptForRow(requestRow, receiptRow);
-      }
+        return receiptRow;
+      };
 
-      if (completedRequests.length === 0) {
-        const { rows: insertedReceipts } = await client.query(
-          `insert into public.payment_receipts
-             (payment_request_id, order_sheet_id, payment_id, receipt_requested,
-              cash_receipt_requested, cash_receipt_type, cash_receipt_number,
-              cash_receipt_status, business_snapshot)
-           values (null, $1, $2, true, false, '', '', 'NONE', $3::jsonb)
-           returning id`,
-          [
-            safeId,
-            insertedPaymentIds[0] || null,
-            JSON.stringify(businessSnapshot),
-          ]
+      const enqueuePaperReceipt = async (requestRow, receiptRow) => {
+        const payload = buildPayloadForReceipt(requestRow, receiptRow);
+
+        if (!payload) return;
+
+        // 손님 화면 조작 여부와 관계없이 종이 영수증은 결제 완료 시 항상 출력합니다.
+        await enqueuePrintJob(client, {
+          paymentReceiptId: receiptRow.id,
+          orderSheetId: safeId,
+          kind: "RECEIPT",
+          payload,
+        });
+      };
+
+      if (normalizedReceiptMethod === "ELECTRONIC") {
+        const primaryRequest = completedRequests[0] || null;
+        const receiptRow = await insertReceiptRow(
+          primaryRequest,
+          "ELECTRONIC",
+          normalizedReceiptPhone,
+          "PENDING"
         );
+        const payload = buildPayloadForReceipt(primaryRequest, receiptRow);
 
-        await enqueueReceiptForRow(null, insertedReceipts[0] || null);
+        if (receiptRow && payload) {
+          electronicReceipts.push({
+            id: receiptRow.id,
+            orderSheetId: safeId,
+            phone: normalizedReceiptPhone,
+            deliveryStatus: "PENDING",
+            payload,
+          });
+        }
+
+        // 대기 중이던 추가 결제 요청이 있으면 현금영수증 발급용 기록만 남깁니다.
+        for (let index = 1; index < completedRequests.length; index += 1) {
+          const extraRequest = completedRequests[index];
+
+          if (extraRequest.cash_receipt_requested === true) {
+            await insertReceiptRow(extraRequest, "PAPER", "", "NONE");
+          }
+        }
+      } else {
+        for (const requestRow of completedRequests) {
+          const receiptRow = await insertReceiptRow(
+            requestRow,
+            "PAPER",
+            "",
+            "NONE"
+          );
+          await enqueuePaperReceipt(requestRow, receiptRow);
+        }
+
+        if (completedRequests.length === 0) {
+          const receiptRow = await insertReceiptRow(null, "PAPER", "", "NONE");
+          await enqueuePaperReceipt(null, receiptRow);
+        }
       }
     } else {
       // 일부만 결제된 경우: 남은 금액이 바뀌었으니 손님 태블릿 요청은 취소합니다.
@@ -961,6 +1035,7 @@ export async function recordPayment({
       pointsEarned,
       pointsBalance: pointsBalanceAfter,
       coupons: appliedCoupons,
+      electronicReceipts,
       customer: customer
         ? {
             id: customer.id,

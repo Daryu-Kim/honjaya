@@ -93,6 +93,7 @@ const FIELD_MAPS = {
     isSoldOut: "is_sold_out",
     sortOrder: "sort_order",
     optionGroups: "option_groups",
+    menuPrint: "menu_print",
     recipeText: "recipe_text",
     recipeInfo: "recipe_info",
     createdAt: "created_at",
@@ -191,6 +192,21 @@ function normalizeOptionGroups(value) {
   return Array.isArray(value) ? value : [];
 }
 
+function normalizeMenuPrint(value) {
+  const source =
+    value && typeof value === "object" && !Array.isArray(value) ? value : {};
+
+  return {
+    visible: source.visible !== false,
+    featured: source.featured === true,
+    abv:
+      source.abv === null || source.abv === undefined ? "" : String(source.abv),
+    description:
+      typeof source.description === "string" ? source.description : "",
+    section: typeof source.section === "string" ? source.section : "",
+  };
+}
+
 // postgres row -> app object
 export function toAppRow(table, row) {
   if (!row || typeof row !== "object") {
@@ -212,6 +228,7 @@ export function toAppRow(table, row) {
 
   if (tableName === "products") {
     result.optionGroups = normalizeOptionGroups(result.optionGroups);
+    result.menuPrint = normalizeMenuPrint(result.menuPrint);
   }
 
   return result;

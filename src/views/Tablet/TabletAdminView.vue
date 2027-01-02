@@ -1582,7 +1582,7 @@
             </label>
           </div>
 
-          <div class="modal-section">
+          <div v-if="paymentDueAmount > 0" class="modal-section">
             <div class="section-title-row">
               <h4>결제 수단별 금액</h4>
               <div class="section-action-row">
@@ -1757,9 +1757,69 @@
             </p>
           </div>
 
+          <div v-else class="modal-section">
+            <p class="modal-empty-text">
+              할인·포인트 적용으로 결제할 금액이 없어요. 결제 완료 처리하면 0원
+              결제로 주문서가 마감돼요.
+            </p>
+          </div>
+
+          <div class="modal-section">
+            <div class="section-title-row">
+              <h4>영수증</h4>
+            </div>
+
+            <div class="receipt-method-options">
+              <label
+                class="receipt-method-option"
+                :class="{ active: paymentModalState.receiptMethod === 'PAPER' }"
+              >
+                <input
+                  v-model="paymentModalState.receiptMethod"
+                  type="radio"
+                  value="PAPER"
+                />
+                <span>종이 영수증</span>
+              </label>
+              <label
+                class="receipt-method-option"
+                :class="{
+                  active: paymentModalState.receiptMethod === 'ELECTRONIC',
+                }"
+              >
+                <input
+                  v-model="paymentModalState.receiptMethod"
+                  type="radio"
+                  value="ELECTRONIC"
+                />
+                <span>전자 영수증</span>
+              </label>
+            </div>
+
+            <div
+              v-if="paymentModalState.receiptMethod === 'ELECTRONIC'"
+              class="electronic-receipt-fields"
+            >
+              <input
+                v-model.trim="paymentModalState.receiptPhone"
+                type="tel"
+                inputmode="numeric"
+                maxlength="13"
+                placeholder="영수증 받을 휴대폰 번호"
+              />
+              <p class="modal-empty-text">
+                결제 완료 후 영수증 이미지를 MMS로 발송해요.
+              </p>
+            </div>
+          </div>
+
           <button type="button" class="confirm-button" @click="completePayment">
             {{
-              paymentRemainingAmount > 0 ? "일부 결제 처리" : "결제 완료 처리"
+              paymentDueAmount <= 0
+                ? "0원 결제 완료 처리"
+                : paymentRemainingAmount > 0
+                ? "일부 결제 처리"
+                : "결제 완료 처리"
             }}
           </button>
         </div>
@@ -1879,6 +1939,54 @@
                 }}원</strong
               >
             </div>
+          </div>
+
+          <p
+            v-if="paymentCompleteModalState.receiptNotice"
+            class="modal-empty-text"
+          >
+            {{ paymentCompleteModalState.receiptNotice }}
+          </p>
+
+          <div
+            v-if="paymentCompleteModalState.receiptMethod === 'ELECTRONIC'"
+            class="modal-section"
+          >
+            <h4>전자 영수증</h4>
+            <div class="modal-info-row">
+              <span>받는 번호</span>
+              <strong>{{ paymentCompleteModalState.receiptPhone }}</strong>
+            </div>
+            <div class="modal-info-row">
+              <span>발송 상태</span>
+              <strong>
+                {{ electronicReceiptStatusLabel }}
+              </strong>
+            </div>
+            <p
+              v-if="paymentCompleteModalState.electronicReceipt?.dryRun"
+              class="modal-empty-text"
+            >
+              테스트 발송 모드로 처리되었어요. 실제 문자는 발송되지 않았어요.
+            </p>
+            <p
+              v-if="paymentCompleteModalState.electronicReceipt?.error"
+              class="modal-empty-text warning"
+            >
+              {{ paymentCompleteModalState.electronicReceipt.error }}
+            </p>
+            <button
+              v-if="
+                paymentCompleteModalState.electronicReceipt?.deliveryStatus ===
+                  'FAILED' &&
+                !paymentCompleteModalState.electronicReceipt?.sending
+              "
+              type="button"
+              class="quick-button"
+              @click="retryElectronicReceipt"
+            >
+              전자 영수증 다시 보내기
+            </button>
           </div>
 
           <div
@@ -2240,11 +2348,21 @@
       :open="giftSellModalOpen"
       @close="giftSellModalOpen = false"
     />
+
+    <div
+      v-if="electronicReceiptRenderPayload"
+      class="electronic-receipt-render-host"
+      aria-hidden="true"
+    >
+      <div ref="electronicReceiptRef" style="display: inline-block">
+        <ElectronicReceipt :payload="electronicReceiptRenderPayload" />
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { getBusinessDayStart } from "@/lib/businessDay";
 import {
@@ -2317,6 +2435,13 @@ import {
 } from "@/lib/alerts";
 import PrepaidSellModal from "@/components/tablet/PrepaidSellModal.vue";
 import GiftSellModal from "@/components/tablet/GiftSellModal.vue";
+import ElectronicReceipt from "@/components/receipt/ElectronicReceipt.vue";
+import { renderReceiptImage } from "@/lib/receiptImage";
+import {
+  isValidMobilePhone,
+  normalizeReceiptPhone,
+  sendElectronicReceipt,
+} from "@/lib/paymentReceipts";
 import {
   QUEST_CLAIM_STATUS_LABELS,
   deliverQuestClaim,
@@ -2362,6 +2487,8 @@ const paymentModalState = ref({
   customerPhone: "",
   customerName: "",
   marketingConsent: false,
+  receiptMethod: "PAPER",
+  receiptPhone: "",
 });
 
 const paymentCompleteModalState = ref({
@@ -2381,6 +2508,26 @@ const paymentCompleteModalState = ref({
   customerPhone: "",
   couponDiscountTotal: 0,
   couponTitles: [],
+  receiptMethod: "PAPER",
+  receiptPhone: "",
+  receiptNotice: "",
+  electronicReceipt: null,
+});
+
+const electronicReceiptRef = ref(null);
+const electronicReceiptRenderPayload = ref(null);
+
+const electronicReceiptStatusLabel = computed(() => {
+  const receipt = paymentCompleteModalState.value.electronicReceipt;
+
+  if (!receipt) return "대기";
+  if (receipt.sending || receipt.deliveryStatus === "SENDING") {
+    return "발송 중";
+  }
+  if (receipt.deliveryStatus === "SENT") return "발송 완료";
+  if (receipt.deliveryStatus === "FAILED") return "발송 실패";
+
+  return "발송 준비";
 });
 
 // 포인트는 직원이 고객 전화번호로 조회해서 적용합니다.
@@ -4934,6 +5081,8 @@ function openTablePaymentModal(table) {
     customerPhone: "",
     customerName: "",
     marketingConsent: false,
+    receiptMethod: "PAPER",
+    receiptPhone: "",
   };
 
   const openOrderSheetId = paymentModalState.value.orderSheetId;
@@ -4977,6 +5126,8 @@ function closePaymentModal() {
     customerPhone: "",
     customerName: "",
     marketingConsent: false,
+    receiptMethod: "PAPER",
+    receiptPhone: "",
   };
 }
 
@@ -4998,7 +5149,56 @@ function closePaymentCompleteModal() {
     customerPhone: "",
     couponDiscountTotal: 0,
     couponTitles: [],
+    receiptMethod: "PAPER",
+    receiptPhone: "",
+    electronicReceipt: null,
   };
+  electronicReceiptRenderPayload.value = null;
+}
+
+async function deliverElectronicReceipt(receipt) {
+  if (!receipt?.id || !receipt?.payload) return;
+
+  receipt.sending = true;
+  receipt.error = "";
+  receipt.dryRun = false;
+
+  try {
+    electronicReceiptRenderPayload.value = receipt.payload;
+    await nextTick();
+
+    const imageDataUrl = await renderReceiptImage(electronicReceiptRef.value);
+    const result = await sendElectronicReceipt({
+      receiptId: receipt.id,
+      imageDataUrl,
+      phone: receipt.phone,
+    });
+
+    receipt.deliveryStatus = result?.receipt?.deliveryStatus || "SENT";
+    receipt.dryRun = result?.dryRun === true;
+  } catch (error) {
+    console.error("전자 영수증 발송 실패:", error);
+    receipt.deliveryStatus = "FAILED";
+    receipt.error = error?.message || "전자 영수증 발송 중 문제가 발생했어요.";
+  } finally {
+    receipt.sending = false;
+  }
+}
+
+async function retryElectronicReceipt() {
+  const receipt = paymentCompleteModalState.value.electronicReceipt;
+
+  if (!receipt || receipt.sending) return;
+
+  await deliverElectronicReceipt(receipt);
+
+  if (receipt.deliveryStatus === "SENT") {
+    alert(
+      receipt.dryRun
+        ? "테스트 발송 모드로 전자 영수증을 처리했어요."
+        : "전자 영수증을 다시 발송했어요."
+    );
+  }
 }
 
 async function completePayment() {
@@ -5043,15 +5243,25 @@ async function completePayment() {
         0,
         payableAmount - pointsUsed - alreadyPaidAmount
       );
-      const paymentSplits = normalizePaymentSplits(state.paymentSplits);
+      const receiptMethod =
+        state.receiptMethod === "ELECTRONIC" ? "ELECTRONIC" : "PAPER";
+      const receiptPhone =
+        receiptMethod === "ELECTRONIC"
+          ? normalizeReceiptPhone(state.receiptPhone)
+          : "";
+      const paymentSplits =
+        dueAmount > 0 ? normalizePaymentSplits(state.paymentSplits) : [];
       const splitTotal = paymentSplits.reduce(
         (acc, split) => acc + Number(split.amount || 0),
         0
       );
-      const paymentMethod = getRepresentativePaymentMethod(paymentSplits);
+      const paymentMethod =
+        dueAmount <= 0
+          ? "DISCOUNT"
+          : getRepresentativePaymentMethod(paymentSplits);
 
-      if (payableAmount <= 0) {
-        alert("결제 금액이 0원이라 결제를 처리할 수 없어요.");
+      if (receiptMethod === "ELECTRONIC" && !isValidMobilePhone(receiptPhone)) {
+        alert("전자 영수증을 받을 휴대폰 번호를 정확히 입력해 주세요.");
         return;
       }
 
@@ -5077,7 +5287,7 @@ async function completePayment() {
         }
       }
 
-      if (paymentSplits.length === 0) {
+      if (dueAmount > 0 && paymentSplits.length === 0) {
         alert("결제 수단별 금액을 1개 이상 입력해주세요.");
         return;
       }
@@ -5168,8 +5378,8 @@ async function completePayment() {
         return;
       }
 
-      const isPartial = splitTotal < dueAmount;
-      const remainingAfterPayment = dueAmount - splitTotal;
+      const isPartial = dueAmount > 0 && splitTotal < dueAmount;
+      const remainingAfterPayment = Math.max(0, dueAmount - splitTotal);
 
       if (isPartial) {
         const confirmed = window.confirm(
@@ -5193,7 +5403,16 @@ async function completePayment() {
         customerName: state.customerName,
         marketingConsent: state.marketingConsent === true,
         pointsUsed,
+        receiptMethod,
+        receiptPhone,
       });
+
+      const issuedElectronic =
+        receiptMethod === "ELECTRONIC" &&
+        Array.isArray(paymentResult?.electronicReceipts) &&
+        paymentResult.electronicReceipts[0]
+          ? paymentResult.electronicReceipts[0]
+          : null;
 
       paymentCompleteModalState.value = {
         isOpen: true,
@@ -5218,10 +5437,34 @@ async function completePayment() {
             ? null
             : Number(paymentResult.pointsBalance),
         customerPhone: paymentResult?.customer?.phone || customerPhone,
+        receiptMethod: issuedElectronic ? "ELECTRONIC" : "PAPER",
+        receiptPhone: issuedElectronic ? receiptPhone : "",
+        receiptNotice:
+          receiptMethod === "ELECTRONIC" && !issuedElectronic
+            ? "일부 결제에서는 영수증이 발급되지 않아요. 남은 금액까지 결제 완료되면 전자 영수증을 받을 수 있어요."
+            : "",
+        electronicReceipt: issuedElectronic
+          ? {
+              id: issuedElectronic.id,
+              orderSheetId: issuedElectronic.orderSheetId || state.orderSheetId,
+              phone: issuedElectronic.phone || receiptPhone,
+              deliveryStatus: issuedElectronic.deliveryStatus || "PENDING",
+              payload: issuedElectronic.payload,
+              sending: false,
+              error: "",
+              dryRun: false,
+            }
+          : null,
       };
 
       playNotificationSound("paymentComplete", { silent: true });
       closePaymentModal();
+
+      if (paymentCompleteModalState.value.electronicReceipt) {
+        await deliverElectronicReceipt(
+          paymentCompleteModalState.value.electronicReceipt
+        );
+      }
 
       if (isPartial) {
         await loadOrderSheets();
@@ -6466,6 +6709,52 @@ onUnmounted(() => {
 .payment-complete-modal {
   max-width: 480px;
   text-align: center;
+}
+.receipt-method-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+.receipt-method-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  font-weight: 700;
+}
+.receipt-method-option.active {
+  border-color: rgba(246, 198, 106, 0.72);
+  background: rgba(246, 198, 106, 0.14);
+  color: #ffe3a8;
+}
+.receipt-method-option input {
+  accent-color: #f6c66a;
+}
+.electronic-receipt-fields {
+  margin-top: 12px;
+}
+.electronic-receipt-fields input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font-size: 15px;
+}
+.electronic-receipt-render-host {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  z-index: -1;
+  pointer-events: none;
 }
 .order-sheet-tag-modal {
   max-width: 560px;

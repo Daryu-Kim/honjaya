@@ -177,6 +177,169 @@ async function sendViaSolapi({ phone, text, title, channel }) {
   };
 }
 
+function solapiCredentials() {
+  const apiKey = String(config.messaging?.solapiApiKey || "");
+  const apiSecret = String(config.messaging?.solapiApiSecret || "");
+  const sender = normalizePhone(messagingSender());
+
+  if (!apiKey || !apiSecret) {
+    throw new HttpError(
+      503,
+      "HJ503",
+      "발송 업체 키가 설정되지 않았어요. 관리자에게 문의해 주세요."
+    );
+  }
+
+  if (!sender) {
+    throw new HttpError(
+      503,
+      "HJ503",
+      "발신번호(MESSAGING_SENDER)가 설정되지 않았어요. 관리자에게 문의해 주세요."
+    );
+  }
+
+  return { apiKey, apiSecret, sender };
+}
+
+async function uploadSolapiFile({ buffer, mime, filename }) {
+  const { apiKey, apiSecret } = solapiCredentials();
+  const form = new FormData();
+  const blob = new Blob([buffer], { type: mime || "application/octet-stream" });
+
+  form.append("file", blob, filename || "receipt.jpg");
+
+  let response;
+
+  try {
+    response = await fetch(`${SOLAPI_BASE_URL}/files/v4/files`, {
+      method: "POST",
+      headers: {
+        Authorization: buildSolapiAuthorization(apiKey, apiSecret),
+      },
+      body: form,
+      signal: AbortSignal.timeout(SOLAPI_TIMEOUT_MS),
+    });
+  } catch (error) {
+    console.error("[messaging] 솔라피 파일 업로드 실패:", error?.name || error);
+
+    throw new HttpError(
+      502,
+      "HJ502",
+      "발송 업체와 통신하지 못했어요. 잠시 후 다시 시도해 주세요."
+    );
+  }
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const reason =
+      data?.statusMessage || data?.errorMessage || `HTTP ${response.status}`;
+
+    console.error("[messaging] 솔라피 파일 업로드 거절:", response.status, reason);
+
+    throw new HttpError(
+      502,
+      "HJ502",
+      `영수증 이미지를 발송 업체에 올리지 못했어요: ${reason}`
+    );
+  }
+
+  const fileId = String(data?.fileId || data?.id || data?._id || "");
+
+  if (!fileId) {
+    throw new HttpError(
+      502,
+      "HJ502",
+      "발송 업체가 이미지 식별자를 돌려주지 않았어요."
+    );
+  }
+
+  return fileId;
+}
+
+async function sendViaSolapiMms({ phone, text, subject, image }) {
+  const { apiKey, apiSecret, sender } = solapiCredentials();
+  const bytes = [...String(text || "")].reduce(
+    (total, char) => total + (char.charCodeAt(0) > 0x7f ? 2 : 1),
+    0
+  );
+
+  if (bytes > 2000) {
+    throw new HttpError(
+      400,
+      "HJ400",
+      "MMS 본문이 너무 길어요. 2000바이트까지만 보낼 수 있어요."
+    );
+  }
+
+  const imageId = await uploadSolapiFile({
+    buffer: image.buffer,
+    mime: image.mime,
+    filename: image.filename,
+  });
+
+  const message = {
+    to: phone,
+    from: sender,
+    text: String(text || ""),
+    type: "MMS",
+    imageId,
+  };
+
+  const safeSubject = String(subject || "").trim();
+
+  if (safeSubject) {
+    message.subject = safeSubject;
+  }
+
+  let response;
+
+  try {
+    response = await fetch(`${SOLAPI_BASE_URL}/messages/v4/send`, {
+      method: "POST",
+      headers: {
+        Authorization: buildSolapiAuthorization(apiKey, apiSecret),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ message }),
+      signal: AbortSignal.timeout(SOLAPI_TIMEOUT_MS),
+    });
+  } catch (error) {
+    console.error("[messaging] 솔라피 MMS 통신 실패:", error?.name || error);
+
+    throw new HttpError(
+      502,
+      "HJ502",
+      "발송 업체와 통신하지 못했어요. 잠시 후 다시 시도해 주세요."
+    );
+  }
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const reason =
+      data?.statusMessage || data?.errorMessage || `HTTP ${response.status}`;
+
+    console.error("[messaging] 솔라피 MMS 거절:", response.status, reason);
+
+    throw new HttpError(
+      502,
+      "HJ502",
+      `발송 업체가 접수를 거절했어요: ${reason}`
+    );
+  }
+
+  const messageId = String(data?.messageId || data?.groupId || "");
+
+  return {
+    id: messageId
+      ? `solapi-${messageId}`
+      : `solapi-${Date.now().toString(36)}`,
+    provider: "solapi",
+    dryRun: false,
+  };
+}
+
 // 한 건 발송. 성공하면 { id } 를 돌려주고, 실패하면 예외를 던집니다.
 export async function sendOne({ to, text, channel, title }) {
   const provider = messagingProvider();
@@ -198,10 +361,43 @@ export async function sendOne({ to, text, channel, title }) {
     return {
       id: `dry-${phone.slice(-4)}-${Date.now().toString(36)}`,
       provider,
+      dryRun: true,
     };
   }
 
   return sendViaSolapi({ phone, text, title, channel });
+}
+
+// MMS 이미지 발송(전자 영수증). 성공하면 { id, provider, dryRun } 를 돌려줍니다.
+export async function sendMms({ to, text, subject = "", image }) {
+  const provider = messagingProvider();
+  const phone = normalizePhone(to);
+
+  if (!phone) {
+    throw new HttpError(400, "HJ400", "받는 번호가 비어 있어요.");
+  }
+
+  if (!image?.buffer?.length) {
+    throw new HttpError(400, "HJ400", "전송할 영수증 이미지가 없어요.");
+  }
+
+  if (provider === "none") {
+    throw new HttpError(
+      503,
+      "HJ503",
+      "발송 업체가 아직 연결되지 않았어요. 관리자에게 문의해 주세요."
+    );
+  }
+
+  if (provider === "dryrun") {
+    return {
+      id: `dry-${phone.slice(-4)}-${Date.now().toString(36)}`,
+      provider,
+      dryRun: true,
+    };
+  }
+
+  return sendViaSolapiMms({ phone, text, subject, image });
 }
 
 export function channelLabel(channel) {

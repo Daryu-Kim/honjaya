@@ -601,11 +601,141 @@
         </div>
       </div>
     </transition>
+    <transition name="fade">
+      <div
+        v-if="receiptReprintState.isOpen"
+        class="modal-overlay"
+        @click.self="closeReceiptReprintModal"
+      >
+        <div class="modal-card refund-modal">
+          <div class="modal-head">
+            <div>
+              <p class="eyebrow">RECEIPT</p>
+              <h2>영수증 재출력</h2>
+              <p class="modal-subtitle">
+                {{ receiptReprintState.label }} ·
+                {{ receiptReprintState.orderSheetId }}
+              </p>
+            </div>
+            <button
+              type="button"
+              class="close-button"
+              :disabled="receiptReprintState.busy"
+              @click="closeReceiptReprintModal"
+            >
+              X
+            </button>
+          </div>
+
+          <template v-if="!receiptReprintState.sent">
+            <div class="receipt-method-options">
+              <label
+                class="receipt-method-option"
+                :class="{
+                  active: receiptReprintState.receiptMethod === 'PAPER',
+                }"
+              >
+                <input
+                  v-model="receiptReprintState.receiptMethod"
+                  type="radio"
+                  value="PAPER"
+                  :disabled="receiptReprintState.busy"
+                />
+                종이 영수증
+              </label>
+              <label
+                class="receipt-method-option"
+                :class="{
+                  active: receiptReprintState.receiptMethod === 'ELECTRONIC',
+                }"
+              >
+                <input
+                  v-model="receiptReprintState.receiptMethod"
+                  type="radio"
+                  value="ELECTRONIC"
+                  :disabled="receiptReprintState.busy"
+                />
+                전자 영수증
+              </label>
+            </div>
+
+            <div
+              v-if="receiptReprintState.receiptMethod === 'ELECTRONIC'"
+              class="refund-field"
+            >
+              <label for="reprintReceiptPhone">고객 휴대폰 번호</label>
+              <input
+                id="reprintReceiptPhone"
+                v-model.trim="receiptReprintState.phone"
+                type="tel"
+                inputmode="numeric"
+                maxlength="13"
+                placeholder="예: 010-1234-5678"
+                :disabled="receiptReprintState.busy"
+              />
+              <p class="refund-helper">
+                입력한 번호로 영수증 이미지를 MMS 발송합니다.
+              </p>
+            </div>
+          </template>
+
+          <p
+            v-if="receiptReprintState.message"
+            class="receipt-print-message"
+            role="status"
+          >
+            {{ receiptReprintState.message }}
+          </p>
+          <p v-if="receiptReprintState.dryRun" class="refund-helper">
+            현재 테스트 발송 모드라 실제 문자는 전송되지 않았어요.
+          </p>
+          <p v-if="receiptReprintState.error" class="ledger-error" role="alert">
+            {{ receiptReprintState.error }}
+          </p>
+
+          <div class="refund-actions">
+            <button
+              type="button"
+              class="reset-button"
+              :disabled="receiptReprintState.busy"
+              @click="closeReceiptReprintModal"
+            >
+              {{ receiptReprintState.sent ? "닫기" : "취소" }}
+            </button>
+            <button
+              v-if="!receiptReprintState.sent"
+              type="button"
+              class="preset-button"
+              :disabled="receiptReprintState.busy"
+              @click="confirmReceiptReprint"
+            >
+              {{
+                receiptReprintState.busy
+                  ? "처리 중..."
+                  : receiptReprintState.receiptMethod === "ELECTRONIC"
+                  ? "전자 영수증 발송"
+                  : "종이 영수증 출력"
+              }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </transition>
+
+    <div
+      v-if="electronicReceiptRenderPayload"
+      class="electronic-receipt-render-host"
+      aria-hidden="true"
+    >
+      <div ref="electronicReceiptRef" style="display: inline-block">
+        <ElectronicReceipt :payload="electronicReceiptRenderPayload" />
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { fetchList, subscribeTable, toTime } from "@/lib/supabase";
 import {
   formatInputDate,
@@ -622,6 +752,15 @@ import {
   refundSheetPayment,
 } from "@/lib/payments";
 import { createReceiptPrintJob } from "@/lib/payDisplay";
+import ElectronicReceipt from "@/components/receipt/ElectronicReceipt.vue";
+import { renderReceiptImage } from "@/lib/receiptImage";
+import {
+  fetchLatestPaymentReceipt,
+  isValidMobilePhone,
+  normalizeReceiptPhone,
+  prepareElectronicReceipt,
+  sendElectronicReceipt,
+} from "@/lib/paymentReceipts";
 import { hasPermission } from "@/lib/staffAuth";
 
 const PAGE_SIZE = 20;
@@ -928,6 +1067,23 @@ const printReceiptError = ref("");
 const ledgerPrintMessage = ref("");
 const ledgerPrintError = ref("");
 
+const electronicReceiptRef = ref(null);
+const electronicReceiptRenderPayload = ref(null);
+const receiptReprintState = ref({
+  isOpen: false,
+  source: "sheet",
+  orderSheetId: "",
+  label: "",
+  receiptMethod: "PAPER",
+  phone: "",
+  busy: false,
+  sent: false,
+  dryRun: false,
+  message: "",
+  error: "",
+  receiptId: "",
+});
+
 function printSheetId(sheet) {
   return String(sheet?.id || sheet?.orderSheetId || "").trim();
 }
@@ -950,32 +1106,64 @@ function canReprintLedgerPayment(payment) {
   return !refundedOrderSheetIds.value.has(sheetId);
 }
 
-async function printReceipt(sheet) {
-  const sheetId = printSheetId(sheet);
+function setReprintSourceMessages(source, message, error) {
+  if (source === "ledger") {
+    ledgerPrintMessage.value = message;
+    ledgerPrintError.value = error;
+  } else {
+    printReceiptMessage.value = message;
+    printReceiptError.value = error;
+  }
+}
 
-  if (!canManage.value || !sheetId || printingSheetId.value) return;
+async function openReceiptReprintModal({ orderSheetId, label, source }) {
+  if (!canManage.value || !orderSheetId || printingSheetId.value) return;
 
-  printingSheetId.value = sheetId;
   printReceiptError.value = "";
   printReceiptMessage.value = "";
   ledgerPrintError.value = "";
   ledgerPrintMessage.value = "";
+  electronicReceiptRenderPayload.value = null;
+  receiptReprintState.value = {
+    isOpen: true,
+    source,
+    orderSheetId,
+    label: label || "결제",
+    receiptMethod: "PAPER",
+    phone: "",
+    busy: false,
+    sent: false,
+    dryRun: false,
+    message: "",
+    error: "",
+    receiptId: "",
+  };
 
   try {
-    await createReceiptPrintJob(sheetId);
-    printReceiptMessage.value = `${
-      sheet?.displayName || `No.${sheet?.tableNumber || ""}`
-    } 영수증 재출력을 요청했어요. 매장 프린터에서 곧 출력돼요.`;
+    const latest = await fetchLatestPaymentReceipt(orderSheetId);
+    const receipt = latest?.receipt;
+    if (
+      receiptReprintState.value.isOpen &&
+      receiptReprintState.value.orderSheetId === orderSheetId &&
+      !receiptReprintState.value.phone &&
+      receipt?.phone
+    ) {
+      receiptReprintState.value.phone = receipt.phone;
+    }
   } catch (error) {
-    console.error("영수증 재출력 요청 실패:", error);
-    printReceiptError.value =
-      error?.message || "영수증 재출력을 요청하지 못했어요.";
-  } finally {
-    printingSheetId.value = "";
+    console.warn("최근 영수증 정보를 불러오지 못했습니다:", error);
   }
 }
 
-async function printLedgerReceipt(payment) {
+function printReceipt(sheet) {
+  openReceiptReprintModal({
+    orderSheetId: printSheetId(sheet),
+    label: sheet?.displayName || `No.${sheet?.tableNumber || ""}`,
+    source: "sheet",
+  });
+}
+
+function printLedgerReceipt(payment) {
   const sheetId = ledgerOrderSheetId(payment);
 
   if (!canManage.value || !sheetId || printingSheetId.value) return;
@@ -987,25 +1175,101 @@ async function printLedgerReceipt(payment) {
     return;
   }
 
-  printingSheetId.value = sheetId;
-  ledgerPrintError.value = "";
-  ledgerPrintMessage.value = "";
-  printReceiptError.value = "";
-  printReceiptMessage.value = "";
+  const sheet = orderSheetById.value.get(sheetId);
+  openReceiptReprintModal({
+    orderSheetId: sheetId,
+    label:
+      sheet?.displayName ||
+      (payment?.tableNumber ? `No.${payment.tableNumber}` : "결제"),
+    source: "ledger",
+  });
+}
+
+function closeReceiptReprintModal() {
+  if (receiptReprintState.value.busy) return;
+  receiptReprintState.value = {
+    isOpen: false,
+    source: "sheet",
+    orderSheetId: "",
+    label: "",
+    receiptMethod: "PAPER",
+    phone: "",
+    busy: false,
+    sent: false,
+    dryRun: false,
+    message: "",
+    error: "",
+    receiptId: "",
+  };
+  electronicReceiptRenderPayload.value = null;
+}
+
+async function confirmReceiptReprint() {
+  const state = receiptReprintState.value;
+
+  if (!canManage.value || !state.orderSheetId || state.busy) return;
+
+  state.error = "";
+  state.message = "";
+  state.dryRun = false;
+
+  if (state.receiptMethod === "ELECTRONIC") {
+    const phone = normalizeReceiptPhone(state.phone);
+    if (!isValidMobilePhone(phone)) {
+      state.error = "휴대폰 번호를 정확히 입력해 주세요.";
+      return;
+    }
+    state.phone = phone;
+  }
+
+  state.busy = true;
+  printingSheetId.value = state.orderSheetId;
 
   try {
-    await createReceiptPrintJob(sheetId);
-    const sheet = orderSheetById.value.get(sheetId);
-    const label =
-      sheet?.displayName ||
-      (payment?.tableNumber ? `No.${payment.tableNumber}` : "결제");
-    ledgerPrintMessage.value = `${label} 영수증 재출력을 요청했어요. 매장 프린터에서 곧 출력돼요.`;
+    if (state.receiptMethod === "PAPER") {
+      await createReceiptPrintJob(state.orderSheetId);
+      state.message = `${state.label} 종이 영수증 재출력을 요청했어요. 매장 프린터에서 곧 출력돼요.`;
+      setReprintSourceMessages(state.source, state.message, "");
+      state.sent = true;
+      return;
+    }
+
+    let receiptId = state.receiptId;
+    if (!receiptId) {
+      const prepared = await prepareElectronicReceipt({
+        orderSheetId: state.orderSheetId,
+        phone: state.phone,
+      });
+      receiptId = prepared?.receipt?.id || "";
+      if (!receiptId || !prepared?.payload) {
+        throw new Error("전자 영수증을 준비하지 못했어요.");
+      }
+      state.receiptId = receiptId;
+      electronicReceiptRenderPayload.value = prepared.payload;
+    }
+
+    await nextTick();
+    const imageDataUrl = await renderReceiptImage(electronicReceiptRef.value);
+    const sent = await sendElectronicReceipt({
+      receiptId,
+      imageDataUrl,
+      phone: state.phone,
+    });
+    state.dryRun = sent?.dryRun === true;
+    state.message = state.dryRun
+      ? `${state.label} 전자 영수증을 테스트 발송 모드로 처리했어요.`
+      : `${state.label} 전자 영수증을 ${state.phone} 번호로 발송했어요.`;
+    setReprintSourceMessages(state.source, state.message, "");
+    state.sent = true;
   } catch (error) {
-    console.error("영수증 재출력 요청 실패:", error);
-    ledgerPrintError.value =
-      error?.message || "영수증 재출력을 요청하지 못했어요.";
+    console.error("영수증 재출력 실패:", error);
+    state.error = error?.message || "영수증을 재출력하지 못했어요.";
+    setReprintSourceMessages(state.source, "", state.error);
   } finally {
-    printingSheetId.value = "";
+    state.busy = false;
+    if (printingSheetId.value === state.orderSheetId) {
+      printingSheetId.value = "";
+    }
   }
 }
 
@@ -1486,6 +1750,39 @@ h1 {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 18px;
+}
+.receipt-method-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.receipt-method-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  font-weight: 700;
+}
+.receipt-method-option.active {
+  border-color: rgba(246, 198, 106, 0.72);
+  background: rgba(246, 198, 106, 0.14);
+  color: #ffe3a8;
+}
+.receipt-method-option input {
+  accent-color: #f6c66a;
+}
+.electronic-receipt-render-host {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  z-index: -1;
+  pointer-events: none;
 }
 .pagination {
   justify-content: center;

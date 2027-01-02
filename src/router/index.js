@@ -7,6 +7,7 @@ import UserOrderHistoryView from "@/views/User/UserOrderHistoryView.vue";
 import UserOrderCompleteView from "@/views/User/UserOrderCompleteView.vue";
 import AdminProductView from "@/views/Admin/AdminProductView.vue";
 import AdminProductFormView from "@/views/Admin/AdminProductFormView.vue";
+import AdminMenuPrintView from "@/views/Admin/AdminMenuPrintView.vue";
 import AdminCategoryView from "@/views/Admin/AdminCategoryView.vue";
 import AdminTableView from "@/views/Admin/AdminTableView.vue";
 import AdminSeatQrView from "@/views/Admin/AdminSeatQrView.vue";
@@ -14,6 +15,7 @@ import AdminPayDisplayView from "@/views/Admin/AdminPayDisplayView.vue";
 import AdminRecipeView from "@/views/Admin/AdminRecipeView.vue";
 import TabletAdminView from "@/views/Tablet/TabletAdminView.vue";
 import PayDisplayView from "@/views/Pay/PayDisplayView.vue";
+import TabletOrderView from "@/views/Order/TableOrderView.vue";
 import AdminDashboardView from "@/views/Admin/AdminDashboardView.vue";
 import AdminAttendanceView from "@/views/Admin/AdminAttendanceView.vue";
 import AdminChatBoardView from "@/views/Admin/AdminChatBoardView.vue";
@@ -462,6 +464,11 @@ const routes = [
         component: AdminProductView,
       },
       {
+        path: "menu-print",
+        name: "admin-menu-print",
+        component: AdminMenuPrintView,
+      },
+      {
         path: "recipes",
         name: "admin-recipes",
         component: AdminRecipeView,
@@ -526,6 +533,12 @@ const routes = [
     name: "tablet-admin",
     component: TabletAdminView,
     meta: { requiresStaff: true },
+  },
+  {
+    // 테이블오더용 태블릿. 직원 로그인 없이 테이블 번호로만 주문합니다.
+    path: "/table-order",
+    name: "table-order",
+    component: TabletOrderView,
   },
 ];
 

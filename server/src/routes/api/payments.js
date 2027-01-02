@@ -62,6 +62,8 @@ export function registerPaymentRoutes(app) {
       customerName: body.customerName ?? "",
       marketingConsent: body.marketingConsent === true,
       pointsUsed: body.pointsUsed ?? 0,
+      receiptMethod: body.receiptMethod ?? "PAPER",
+      receiptPhone: body.receiptPhone ?? "",
       employee,
       ip: clientIp(request),
       log: request.log,
@@ -81,6 +83,7 @@ export function registerPaymentRoutes(app) {
         pointsEarned: ledger.pointsEarned || 0,
         customerPhone: ledger.customer?.phone || "",
         marketingConsent: ledger.customer?.marketingConsent === true,
+        receiptMethod: ledger.receipts?.[0]?.method || body.receiptMethod || "PAPER",
         payments: ledger.payments.map((payment) => ({
           method: payment.method,
           amount: payment.amount,

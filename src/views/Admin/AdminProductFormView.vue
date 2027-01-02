@@ -146,6 +146,63 @@
           </div>
         </div>
 
+        <div class="section-title">
+          <h2>종이 메뉴판 설정</h2>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="menuPrintAbv">도수 (ABV %)</label>
+            <input
+              id="menuPrintAbv"
+              v-model.trim="form.menuPrint.abv"
+              type="text"
+              inputmode="decimal"
+              maxlength="10"
+              placeholder="예: 12.5"
+            />
+            <p class="helper-text">
+              메뉴판에 Alc 12.5% 형태로 표시돼요. 비워두면 표시하지 않아요.
+            </p>
+          </div>
+
+          <div class="form-group">
+            <label for="menuPrintSection">Food 섹션</label>
+            <select id="menuPrintSection" v-model="form.menuPrint.section">
+              <option value="">기본</option>
+              <option value="COMFORT_MEALS">Comfort Meals</option>
+              <option value="SWEET_MOMENTS">Sweet Moments</option>
+            </select>
+            <p class="helper-text">
+              Food 카테고리 상품만 해당 섹션으로 나뉘어 출력돼요.
+            </p>
+          </div>
+
+          <div class="form-group full">
+            <label for="menuPrintDescription">메뉴판 설명</label>
+            <textarea
+              id="menuPrintDescription"
+              v-model.trim="form.menuPrint.description"
+              maxlength="200"
+              placeholder="메뉴판에 표시할 설명 (비우면 상품 설명 사용)"
+            ></textarea>
+          </div>
+
+          <div class="form-group checkbox-group">
+            <label class="checkbox-label">
+              <input v-model="form.menuPrint.visible" type="checkbox" />
+              <span>종이 메뉴판에 노출</span>
+            </label>
+          </div>
+
+          <div class="form-group checkbox-group">
+            <label class="checkbox-label">
+              <input v-model="form.menuPrint.featured" type="checkbox" />
+              <span>대표 메뉴 (BEST 표시)</span>
+            </label>
+          </div>
+        </div>
+
         <div class="section-title option-title-row">
           <h2>옵션 그룹</h2>
           <button
@@ -396,6 +453,13 @@ const form = ref({
   isSoldOut: false,
   sortOrder: 0,
   optionGroups: [],
+  menuPrint: {
+    visible: true,
+    featured: false,
+    abv: "",
+    description: "",
+    section: "",
+  },
 });
 
 const isEditMode = computed(() => {
@@ -577,6 +641,21 @@ function validateForm() {
   return true;
 }
 
+function normalizeProductMenuPrint(value) {
+  const source =
+    value && typeof value === "object" && !Array.isArray(value) ? value : {};
+
+  return {
+    visible: source.visible !== false,
+    featured: source.featured === true,
+    abv:
+      source.abv === null || source.abv === undefined ? "" : String(source.abv),
+    description:
+      typeof source.description === "string" ? source.description : "",
+    section: typeof source.section === "string" ? source.section : "",
+  };
+}
+
 async function loadProduct() {
   if (!isEditMode.value) return;
 
@@ -609,6 +688,7 @@ async function loadProduct() {
       isSoldOut: data.isSoldOut === true,
       sortOrder: data.sortOrder ?? 0,
       optionGroups: Array.isArray(data.optionGroups) ? data.optionGroups : [],
+      menuPrint: normalizeProductMenuPrint(data.menuPrint),
     };
   } catch (error) {
     console.error("상품 조회 실패:", error);
@@ -638,6 +718,13 @@ async function handleSubmit() {
         isActive: form.value.isActive,
         isSoldOut: form.value.isSoldOut,
         optionGroups: normalizeOptionGroups(),
+        menuPrint: {
+          visible: form.value.menuPrint.visible !== false,
+          featured: form.value.menuPrint.featured === true,
+          abv: String(form.value.menuPrint.abv || "").trim(),
+          description: String(form.value.menuPrint.description || "").trim(),
+          section: String(form.value.menuPrint.section || "").trim(),
+        },
         updatedAt: nowIso(),
         sortOrder: Number(form.value.sortOrder || 0),
       };
