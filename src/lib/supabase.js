@@ -227,6 +227,8 @@ export function toAppRow(table, row) {
   }
 
   if (tableName === "products") {
+    result.subtitle =
+      typeof result.subtitle === "string" ? result.subtitle : "";
     result.optionGroups = normalizeOptionGroups(result.optionGroups);
     result.menuPrint = normalizeMenuPrint(result.menuPrint);
   }

@@ -1,3 +1,5 @@
+import { resolveProductContent } from "./productContent";
+
 // 종이 메뉴판 데이터 가공 도우미.
 const COCKTAIL_KEYS = new Set([
   "signature",
@@ -124,15 +126,17 @@ function sortProducts(items) {
 
 function mapProduct(product) {
   const menuPrint = normalizeMenuPrint(product);
+  const content = resolveProductContent(product, {
+    description: menuPrint.description,
+  });
 
   return {
     id: String(product.id || ""),
     name: String(product.productName || "").trim(),
     price: Math.max(0, Number(product.basePrice ?? product.price ?? 0)),
     abv: formatMenuAbv(menuPrint.abv),
-    description: String(
-      menuPrint.description || product.description || ""
-    ).trim(),
+    subtitle: content.subtitle,
+    description: content.description,
     featured: menuPrint.featured === true,
     section: String(menuPrint.section || "")
       .trim()

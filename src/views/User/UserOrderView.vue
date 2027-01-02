@@ -99,8 +99,11 @@
                 </div>
 
                 <h2>{{ product.productName }}</h2>
+                <p v-if="productSubtitle(product)" class="product-subtitle">
+                  {{ productSubtitle(product) }}
+                </p>
                 <p class="product-description">
-                  {{ product.description || "상품 설명이 없습니다." }}
+                  {{ productDescription(product) || "상품 설명이 없습니다." }}
                 </p>
               </div>
 
@@ -166,8 +169,17 @@
             <div class="option-sheet-header">
               <div class="sheet-title-wrap">
                 <h3>{{ selectedProduct.productName }}</h3>
+                <p
+                  v-if="productSubtitle(selectedProduct)"
+                  class="product-subtitle"
+                >
+                  {{ productSubtitle(selectedProduct) }}
+                </p>
                 <p>
-                  {{ selectedProduct.description || "상품 설명이 없습니다." }}
+                  {{
+                    productDescription(selectedProduct) ||
+                    "상품 설명이 없습니다."
+                  }}
                 </p>
               </div>
 
@@ -293,6 +305,7 @@ import {
   getOrderSheetStatus,
   isBlockedOrderSheetStatus,
 } from "@/lib/userOrderSheetGuard";
+import { resolveProductContent } from "@/lib/productContent";
 const router = useRouter();
 
 const isMobile = ref(false);
@@ -365,6 +378,9 @@ const filteredProductList = computed(() => {
       const matchKeyword =
         !keyword ||
         String(item.productName || "")
+          .toLowerCase()
+          .includes(keyword) ||
+        String(item.subtitle || "")
           .toLowerCase()
           .includes(keyword) ||
         String(item.description || "")
@@ -525,6 +541,18 @@ function subscribeProducts() {
 
 function formatPrice(value) {
   return Number(value || 0).toLocaleString("ko-KR");
+}
+
+function productContent(product) {
+  return resolveProductContent(product);
+}
+
+function productSubtitle(product) {
+  return productContent(product).subtitle;
+}
+
+function productDescription(product) {
+  return productContent(product).description;
 }
 
 function isSoldOutProduct(product) {
@@ -1049,6 +1077,16 @@ onUnmounted(() => {
   }
 }
 
+.product-subtitle {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #fde68a;
+  text-align: left;
+  word-break: keep-all;
+}
+
 .product-description {
   margin: 0;
   font-size: 13px;
@@ -1215,6 +1253,14 @@ onUnmounted(() => {
     line-height: 1.6;
     color: rgba(255, 255, 255, 0.72);
     white-space: pre-line;
+  }
+
+  .product-subtitle {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.45;
+    color: #fde68a;
   }
 }
 

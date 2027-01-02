@@ -107,7 +107,10 @@
               :disabled="isSoldOutProduct(product)"
               @click="openProductOptionSheet(product)"
             >
-              <div class="product-card-top">
+              <div
+                v-if="isSoldOutProduct(product) || hasProductOptions(product)"
+                class="product-card-top"
+              >
                 <span
                   v-if="isSoldOutProduct(product)"
                   class="product-badge soldout"
@@ -123,6 +126,9 @@
               </div>
 
               <h3>{{ product.productName }}</h3>
+              <p v-if="productSubtitle(product)" class="product-subtitle">
+                {{ productSubtitle(product) }}
+              </p>
               <p class="product-description">
                 {{ productDescription(product) || "정성껏 준비한 메뉴입니다." }}
               </p>
@@ -394,6 +400,7 @@ import {
 import { loadGuestTableInfo, startGuestSession } from "@/lib/guestAuth";
 import { buildQrCode, buildSeatEntryUrl } from "@/lib/seatQr";
 import { recalculateOrderSheetTotals } from "@/lib/orderSheetTotals";
+import { resolveProductContent } from "@/lib/productContent";
 
 const route = useRoute();
 
@@ -600,11 +607,18 @@ function hasProductOptions(product) {
   return groups.some((group) => getActiveOptions(group).length > 0);
 }
 
-function productDescription(product) {
-  const menuPrintDescription = product?.menuPrint?.description;
-  const description = menuPrintDescription || product?.description || "";
+function productContent(product) {
+  return resolveProductContent(product, {
+    description: product?.menuPrint?.description,
+  });
+}
 
-  return String(description).trim();
+function productSubtitle(product) {
+  return productContent(product).subtitle;
+}
+
+function productDescription(product) {
+  return productContent(product).description;
 }
 
 function formatPrice(value) {
@@ -1452,8 +1466,8 @@ onUnmounted(() => {
 .product-card {
   display: flex;
   flex-direction: column;
-  min-height: 168px;
-  padding: 14px;
+  min-height: 212px;
+  padding: 16px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
   background: #1d1825;
@@ -1482,7 +1496,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   min-height: 22px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .product-badge {
@@ -1514,15 +1528,31 @@ onUnmounted(() => {
   letter-spacing: -0.01em;
 }
 
+.product-subtitle {
+  display: -webkit-box;
+  margin: 7px 0 0;
+  overflow: hidden;
+  color: #d4af6a;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .product-description {
   display: -webkit-box;
   margin: 8px 0 14px;
   overflow: hidden;
   color: rgba(248, 244, 236, 0.6);
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.55;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
+}
+
+.product-subtitle + .product-description {
+  margin-top: 6px;
 }
 
 .product-card-bottom {

@@ -127,6 +127,9 @@
                     <div v-if="item.abv" class="menu-item-meta">
                       <span>{{ item.abv }}</span>
                     </div>
+                    <p v-if="item.subtitle" class="menu-item-subtitle">
+                      {{ item.subtitle }}
+                    </p>
                     <p v-if="item.description" class="menu-item-desc">
                       {{ item.description }}
                     </p>
@@ -618,6 +621,16 @@ onBeforeUnmount(() => {
   color: #9a6b2f;
 }
 
+.menu-item-subtitle {
+  margin: 1.4mm 0 0;
+  font-size: 7.5pt;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #8a5a1f;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 .menu-item-desc {
   margin: 1.4mm 0 0;
   font-size: 8.4pt;
@@ -625,6 +638,10 @@ onBeforeUnmount(() => {
   color: #554d5c;
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+.menu-item-subtitle + .menu-item-desc {
+  margin-top: 0.8mm;
 }
 
 .menu-jabaekju {

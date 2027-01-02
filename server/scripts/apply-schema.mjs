@@ -260,6 +260,8 @@ export function schemaFiles(log = null) {
     join(serverRoot, "sql", "pay_display.sql"),
     // menu_print_receipts.sql: 종이 메뉴판 메타데이터 + 전자 영수증 발송 상태.
     join(serverRoot, "sql", "menu_print_receipts.sql"),
+    // product_subtitle.sql: 상품 description 의 소제목(재료)과 본설명 분리.
+    join(serverRoot, "sql", "product_subtitle.sql"),
   ];
 }
 

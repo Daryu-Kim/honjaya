@@ -299,6 +299,26 @@ function toPrice(value) {
   return Number.isFinite(parsed) ? Math.trunc(parsed) : 0;
 }
 
+function splitProductDescription(value) {
+  const text = String(value || "")
+    .replace(/\r\n?/g, "\n")
+    .trim();
+  const newlineIndex = text.indexOf("\n");
+
+  if (newlineIndex <= 0) {
+    return { subtitle: "", description: text };
+  }
+
+  const subtitle = text.slice(0, newlineIndex).trim();
+  const description = text.slice(newlineIndex + 1).trim();
+
+  if (!subtitle || !description) {
+    return { subtitle: "", description: text };
+  }
+
+  return { subtitle, description };
+}
+
 function readMenuFile(path) {
   if (!path || !existsSync(path)) {
     console.error(`메뉴 파일을 찾을 수 없어요: ${path || "(없음)"}`);
@@ -374,11 +394,18 @@ function readMenuFile(path) {
       addCategory(categoryName, "");
     }
 
+    const rawDescription = String((raw && raw.description) || "").trim();
+    const explicitSubtitle = String((raw && raw.subtitle) || "").trim();
+    const splitDescription = splitProductDescription(rawDescription);
+
     items.push({
       name,
       key,
       categoryNames,
-      description: String((raw && raw.description) || "").trim(),
+      subtitle: explicitSubtitle || splitDescription.subtitle,
+      description: explicitSubtitle
+        ? rawDescription
+        : splitDescription.description,
       ingredients: Array.isArray(raw && raw.ingredients)
         ? raw.ingredients
             .map((entry) => String(entry || "").trim())
@@ -655,6 +682,7 @@ function buildPlan(menu, existingCategories, existingProducts) {
       newItems.push({
         id: randomUUID(),
         product_name: item.name,
+        subtitle: item.subtitle,
         description: item.description,
         category_id: categoryId,
         category_ids: categoryIds,
@@ -700,6 +728,11 @@ function buildPlan(menu, existingCategories, existingProducts) {
         .join(" + ");
 
       changes.push(`카테고리 ${before || "(없음)"} → ${after || "(없음)"}`);
+    }
+
+    if (String(existing.subtitle || "").trim() !== item.subtitle) {
+      patch.subtitle = item.subtitle;
+      changes.push("소제목 변경");
     }
 
     if (String(existing.description || "").trim() !== item.description) {
@@ -972,7 +1005,7 @@ async function main() {
   );
   const existingProducts = await fetchRows(
     "products",
-    "id,product_name,description,base_price,stock,category_id,category_ids,is_active,sort_order,deleted_at,recipe_text,recipe_info,option_groups"
+    "id,product_name,subtitle,description,base_price,stock,category_id,category_ids,is_active,sort_order,deleted_at,recipe_text,recipe_info,option_groups"
   );
 
   const plan = buildPlan(menu, existingCategories, existingProducts);

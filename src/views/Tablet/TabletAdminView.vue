@@ -3030,6 +3030,9 @@ const filteredRecipeProductList = computed(() => {
       String(item.productName || "")
         .toLowerCase()
         .includes(keyword) ||
+      String(item.subtitle || "")
+        .toLowerCase()
+        .includes(keyword) ||
       String(item.description || "")
         .toLowerCase()
         .includes(keyword)
@@ -3153,6 +3156,9 @@ const manualFilteredProductList = computed(() => {
 
       return (
         String(item.productName || "")
+          .toLowerCase()
+          .includes(keyword) ||
+        String(item.subtitle || "")
           .toLowerCase()
           .includes(keyword) ||
         String(item.description || "")

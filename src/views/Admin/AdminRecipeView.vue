@@ -245,6 +245,7 @@ const filteredProductList = computed(() => {
     if (!keyword) return true;
 
     const name = String(product.productName || "").toLowerCase();
+    const subtitle = String(product.subtitle || "").toLowerCase();
     const description = String(product.description || "").toLowerCase();
     const recipeText = String(product.recipeText || "").toLowerCase();
     const recipeDescription = String(
@@ -252,6 +253,7 @@ const filteredProductList = computed(() => {
     ).toLowerCase();
     return (
       name.includes(keyword) ||
+      subtitle.includes(keyword) ||
       description.includes(keyword) ||
       recipeText.includes(keyword) ||
       recipeDescription.includes(keyword)

@@ -106,7 +106,12 @@
                   </div>
                   <div class="name-wrap">
                     <strong>{{ item.productName }}</strong>
-                    <span>{{ item.description }}</span>
+                    <span v-if="productSubtitle(item)" class="product-subtitle">
+                      {{ productSubtitle(item) }}
+                    </span>
+                    <span v-if="productDescription(item)">
+                      {{ productDescription(item) }}
+                    </span>
                   </div>
                 </div>
               </td>
@@ -245,6 +250,7 @@ import {
   updateRow,
 } from "@/lib/supabase";
 import { runGlobalBusy } from "@/lib/globalBusy";
+import { resolveProductContent } from "@/lib/productContent";
 
 const router = useRouter();
 
@@ -269,14 +275,14 @@ const filteredProductList = computed(() => {
 
   return [...productList.value]
     .filter((item) => {
+      const content = resolveProductContent(item);
       const matchKeyword =
         !keyword ||
         String(item.productName || "")
           .toLowerCase()
           .includes(keyword) ||
-        String(item.description || "")
-          .toLowerCase()
-          .includes(keyword);
+        content.subtitle.toLowerCase().includes(keyword) ||
+        content.description.toLowerCase().includes(keyword);
 
       const matchCategory =
         selectedCategory.value === "ALL" ||
@@ -403,6 +409,18 @@ function goEdit(productId) {
   router.push(`/admin/products/${productId}`);
 }
 
+function productContent(item) {
+  return resolveProductContent(item);
+}
+
+function productSubtitle(item) {
+  return productContent(item).subtitle;
+}
+
+function productDescription(item) {
+  return productContent(item).description;
+}
+
 function getOptionGroupCount(item) {
   return Array.isArray(item.optionGroups) ? item.optionGroups.length : 0;
 }
@@ -419,10 +437,12 @@ async function duplicateProduct(item) {
   await runGlobalBusy(async () => {
     try {
       const duplicatedName = `${item.productName} 복사본`;
+      const content = resolveProductContent(item);
 
       const payload = {
         productName: duplicatedName,
-        description: item.description || "",
+        subtitle: content.subtitle,
+        description: content.description,
         categoryId: getProductCategoryIds(item)[0] || "",
         categoryIds: getProductCategoryIds(item),
         basePrice: Number(item.basePrice ?? item.price ?? 0),
@@ -772,6 +792,12 @@ onUnmounted(() => {
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 280px;
+  }
+
+  .product-subtitle {
+    margin-bottom: 2px;
+    color: #fde68a;
+    font-weight: 700;
   }
 }
 

@@ -49,7 +49,8 @@ pnpm menu:import -- --file menu-data/menu.json --apply --stock=500
         "tips": ["가니쉬: 레몬 필"]
       },
       "optionGroups": [],
-      "description": "진 · 드라이 베르무트\n진의 선명하고 드라이한 풍미를 담은 클래식 칵테일 · Alc 30%"
+      "subtitle": "진 · 드라이 베르무트",
+      "description": "진의 선명하고 드라이한 풍미를 담은 클래식 칵테일 · Alc 30%"
     },
     { "name": "감자튀김", "price": 8000, "category": "푸드" }
   ]
@@ -65,7 +66,7 @@ pnpm menu:import -- --file menu-data/menu.json --apply --stock=500
 - `items[].recipeInfo`는 레시피를 **통째로 교체**할 때 씁니다(키를 쓰면 그 값으로 맞춤). `description`은 레시피 모달 제목 아래 부제(예: `마티니잔 · 보스턴쉐이킹`), `ingredients`는 `{ name, amount }` 목록, `steps`는 제조 순서 문자열 배열, `tips`는 참고사항(가니쉬 등) 문자열 배열입니다. 표기 규칙: **숫자만 = oz**, `1bar` = 1 바스푼, `full` = 잔 채우기.
 - `recipeInfo`를 쓰지 않는 항목은 기존 레시피가 그대로 유지됩니다(예: DB에 이미 정리된 레시피가 있는 메뉴).
 - `--recipes-only`로 실행하면 `recipeInfo`가 있는 항목의 레시피만 갱신합니다. 카테고리·가격·설명·재고·소프트 삭제는 계산하지 않으니, 레시피만 손볼 때 안전합니다.
-- `items[].description`은 고객 카드/옵션 시트에 그대로 노출됩니다. 줄바꿈(`\n`)을 넣으면 두 줄로 보입니다.
+- `items[].subtitle`은 메뉴 제목 아래 소제목(들어간 재료)이고, `items[].description`은 본설명입니다. `subtitle`을 생략하고 `description` 첫 줄 뒤에 줄바꿈(`\n`)이 있으면 임포터가 첫 줄을 소제목, 나머지를 본설명으로 자동 분리합니다.
 - `items[].optionGroups`는 옵션 그룹 배열입니다. **지정하면 기존 상품의 옵션 구성도 그 값으로 맞춥니다**(빈 배열 `[]` = 옵션 제거). 키를 아예 쓰지 않으면 기존 옵션은 그대로 두고, 새 상품만 옵션 없이 추가됩니다.
 - 단, `SIGNATURE` · `LIGHT` · `MEDIUM` · `STRONG` · `INTENSE` 칵테일 카테고리 상품에는 임포터가 `자백주` 옵션(+3,000원, 단일 선택·선택 사항)을 자동으로 추가·유지합니다. 해당 카테고리에서 빠지면 자동 추가된 `자백주` 옵션은 제거됩니다.
 - `items[].stock`도 선택 사항이고, 없으면 `--stock` 기본값을 씁니다.
@@ -74,7 +75,7 @@ pnpm menu:import -- --file menu-data/menu.json --apply --stock=500
 
 | 상황 | 처리 |
 | --- | --- |
-| 이름이 같은 기존 상품 (공백/대소문자 무시) | 가격·카테고리·설명·정렬 갱신, `deleted_at=null` / `is_active=true`로 되살림 |
+| 이름이 같은 기존 상품 (공백/대소문자 무시) | 가격·카테고리·소제목·본설명·정렬 갱신, `deleted_at=null` / `is_active=true`로 되살림 |
 | `optionGroups`를 지정한 항목 | 기존 옵션 구성을 그 값으로 교체(빈 배열 `[]`이면 옵션 제거), 대상 칵테일 카테고리는 `자백주` 옵션 자동 유지 |
 | `recipeInfo`를 지정한 항목 | 레시피를 그 값으로 교체(재료/제조 순서/참고사항/부제 전부) |
 | 메뉴 파일에 없는 기존 상품 | 소프트 삭제 (`deleted_at` + `is_active=false`) |
@@ -86,7 +87,7 @@ pnpm menu:import -- --file menu-data/menu.json --apply --stock=500
 - 임포터는 카테고리 **행을 삭제하지 않습니다**. 완전히 지우려면 Supabase SQL Editor에서 `supabase/patch-004-remove-cocktail-category.sql` 같은 패치를 한 번 실행하세요.
 
 - 정렬은 카테고리 순서 × 1000 + 항목 순서로 넣습니다. 고객 화면은 `sort_order` 오름차순으로 보여줍니다.
-- 옵션 그룹(대상 칵테일 카테고리의 `자백주` 자동 동기화 제외)·이미지·(recipeInfo를 쓰지 않은 항목의) 레시피 내용은 유지됩니다(설명은 메뉴판 기준으로 교체됨).
+- 옵션 그룹(대상 칵테일 카테고리의 `자백주` 자동 동기화 제외)·이미지·(recipeInfo를 쓰지 않은 항목의) 레시피 내용은 유지됩니다(소제목·본설명은 메뉴판 기준으로 교체됨).
 - 주문 내역은 `orders.items` 스냅샷이라 메뉴를 교체해도 영향이 없습니다.
 
 ## PDF 파싱

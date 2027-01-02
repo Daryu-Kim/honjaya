@@ -29,21 +29,34 @@
 
         <div class="form-grid">
           <div class="form-group full">
-            <label for="productName">상품명</label>
+            <label for="productName">메뉴 제목</label>
             <input
               id="productName"
               v-model.trim="form.productName"
               type="text"
-              placeholder="상품명을 입력해주세요"
+              placeholder="메뉴 제목을 입력해주세요"
             />
           </div>
 
           <div class="form-group full">
-            <label for="description">상품 설명</label>
+            <label for="subtitle">소제목 (들어간 재료)</label>
+            <input
+              id="subtitle"
+              v-model.trim="form.subtitle"
+              type="text"
+              placeholder="예: 진 · 드라이 베르무트"
+            />
+            <p class="helper-text">
+              메뉴판과 주문 화면에서 메뉴 제목 아래에 표시돼요.
+            </p>
+          </div>
+
+          <div class="form-group full">
+            <label for="description">본설명</label>
             <textarea
               id="description"
               v-model.trim="form.description"
-              placeholder="상품 설명을 입력해주세요"
+              placeholder="메뉴의 본설명을 입력해주세요"
             ></textarea>
           </div>
 
@@ -130,9 +143,12 @@
               </div>
 
               <div class="preview-content">
-                <strong>{{ form.productName || "상품명 미입력" }}</strong>
+                <strong>{{ form.productName || "메뉴 제목 미입력" }}</strong>
+                <p v-if="form.subtitle" class="preview-subtitle">
+                  {{ form.subtitle }}
+                </p>
                 <p>
-                  {{ form.description || "상품 설명이 여기에 표시됩니다." }}
+                  {{ form.description || "본설명이 여기에 표시됩니다." }}
                 </p>
                 <span>
                   {{
@@ -184,7 +200,7 @@
               id="menuPrintDescription"
               v-model.trim="form.menuPrint.description"
               maxlength="200"
-              placeholder="메뉴판에 표시할 설명 (비우면 상품 설명 사용)"
+              placeholder="메뉴판에 표시할 설명 (비우면 본설명 사용)"
             ></textarea>
           </div>
 
@@ -432,6 +448,7 @@ import {
   updateRow,
 } from "@/lib/supabase";
 import { runGlobalBusy } from "@/lib/globalBusy";
+import { resolveProductContent } from "@/lib/productContent";
 
 const router = useRouter();
 const route = useRoute();
@@ -444,6 +461,7 @@ let unsubscribeCategories = null;
 
 const form = ref({
   productName: "",
+  subtitle: "",
   description: "",
   categoryIds: [],
   basePrice: 0,
@@ -571,7 +589,7 @@ function normalizeOptionGroups() {
 
 function validateForm() {
   if (!form.value.productName) {
-    alert("상품명을 입력해주세요.");
+    alert("메뉴 제목을 입력해주세요.");
     return false;
   }
 
@@ -672,10 +690,12 @@ async function loadProduct() {
     }
 
     const data = product;
+    const content = resolveProductContent(data);
 
     form.value = {
       productName: data.productName || "",
-      description: data.description || "",
+      subtitle: content.subtitle,
+      description: content.description,
       categoryIds: Array.isArray(data.categoryIds)
         ? data.categoryIds
         : data.categoryId
@@ -709,6 +729,7 @@ async function handleSubmit() {
 
       const payload = {
         productName: form.value.productName,
+        subtitle: form.value.subtitle,
         description: form.value.description,
         categoryId: categoryIds[0] || "",
         categoryIds,
@@ -1049,6 +1070,13 @@ onUnmounted(() => {
     font-size: 14px;
     line-height: 1.6;
     color: rgba(255, 255, 255, 0.72);
+  }
+
+  .preview-subtitle {
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fde68a;
   }
 
   span {
