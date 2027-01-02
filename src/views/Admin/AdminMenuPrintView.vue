@@ -15,7 +15,7 @@
         <button
           type="button"
           class="print-button"
-          :disabled="isLoading || pages.length === 0"
+          :disabled="isLoading || isPaginating || pages.length === 0"
           @click="printMenu"
         >
           인쇄 / PDF 저장
@@ -58,13 +58,27 @@
         </div>
 
         <p class="panel-hint">
-          선택한 카테고리는 카테고리당 A4 한 페이지로 출력돼요. 메뉴판에 숨긴
-          상품은 제외됩니다.
+          선택한 카테고리는 A4 페이지에 맞춰 자동으로 나뉘어 출력돼요. 메뉴판에
+          숨긴 상품은 제외됩니다.
         </p>
       </aside>
 
       <section class="preview-area">
-        <div class="preview-label">A4 미리보기 · {{ pages.length }}페이지</div>
+        <div class="preview-label no-print">
+          <span>
+            A4 미리보기 ·
+            {{
+              isLoading
+                ? "불러오는 중..."
+                : isPaginating
+                ? "페이지 구성 중..."
+                : `${pages.length}페이지`
+            }}
+          </span>
+          <small v-if="isPaginating" class="preview-status">
+            폰트와 메뉴 높이를 계산하고 있어요.
+          </small>
+        </div>
 
         <div v-if="isLoading" class="empty-state">
           메뉴판 데이터를 불러오는 중이에요.
@@ -75,78 +89,169 @@
         <div v-else-if="pages.length === 0" class="empty-state">
           출력할 카테고리와 상품을 선택해 주세요.
         </div>
-        <div v-else class="menu-print-preview">
+        <div
+          v-else
+          ref="previewRoot"
+          class="menu-print-preview"
+          :class="{ 'is-paginating': isPaginating }"
+        >
           <article
             v-for="(page, pageIndex) in pages"
-            :key="page.id"
+            :key="page.key || page.id"
             class="menu-page"
+            :data-category-page="page.id"
           >
+            <div class="menu-watermark" aria-hidden="true">HONJAYA</div>
+
             <header class="menu-page-head">
-              <div class="menu-brand-block">
-                <img :src="logoImage" alt="HONJAYA" class="menu-logo" />
-                <div class="menu-title-block">
-                  <p class="menu-eyebrow">{{ page.eyebrow }}</p>
-                  <h2>{{ page.title }}</h2>
-                </div>
+              <div
+                class="menu-head-branch menu-head-branch-left"
+                aria-hidden="true"
+              >
+                <img :src="branchImage" alt="" />
               </div>
-              <div class="menu-page-marker">
-                <span>{{ String(pageIndex + 1).padStart(2, "0") }}</span>
-                <small>/ {{ String(pages.length).padStart(2, "0") }}</small>
+              <div
+                class="menu-head-branch menu-head-branch-right"
+                aria-hidden="true"
+              >
+                <img :src="branchImage" alt="" />
+              </div>
+
+              <p class="menu-brand-wordmark">HONJAYA</p>
+              <h2
+                class="menu-script-title"
+                :class="{ 'is-serif': !page.presentation?.useScript }"
+              >
+                {{ page.presentation?.title || page.title }}
+              </h2>
+              <p class="menu-hero-subtitle">
+                {{ page.presentation?.subtitle || page.eyebrow }}
+              </p>
+              <p
+                v-if="page.presentation?.koreanSubtitle"
+                class="menu-hero-korean"
+              >
+                {{ page.presentation.koreanSubtitle }}
+              </p>
+              <div class="menu-head-ornament" aria-hidden="true">
+                <span></span>
+                <i></i>
+                <span></span>
               </div>
             </header>
 
             <div class="menu-page-body">
-              <section
-                v-for="section in page.sections"
-                :key="`${page.id}-${section.key}`"
-                class="menu-section"
-              >
-                <div v-if="section.title" class="menu-section-head">
-                  <h3>{{ section.title }}</h3>
-                  <span>{{ section.items.length }} items</span>
-                </div>
+              <template v-if="page.layout === 'whisky'">
+                <table class="whisky-table">
+                  <thead>
+                    <tr>
+                      <th class="whisky-col-name">WHISKY</th>
+                      <th class="whisky-col-price">PRICE</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="item in whiskyItems(page)"
+                      :key="item.id"
+                      class="whisky-row"
+                      :data-menu-item="item.id"
+                    >
+                      <td class="whisky-name-cell">
+                        <div class="whisky-name-line">
+                          <span class="whisky-name">{{ item.name }}</span>
+                          <span v-if="item.featured" class="menu-best"
+                            >BEST</span
+                          >
+                          <span v-if="item.abv" class="whisky-abv">
+                            {{ item.abv }}
+                          </span>
+                        </div>
+                        <p v-if="item.subtitle" class="whisky-subtitle">
+                          {{ item.subtitle }}
+                        </p>
+                        <p v-if="item.description" class="whisky-desc">
+                          {{ item.description }}
+                        </p>
+                      </td>
+                      <td class="whisky-price-cell">
+                        {{ formatMenuPrintPrice(item.price) }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </template>
 
-                <div
-                  class="menu-items"
-                  :class="{ 'single-section': page.sections.length === 1 }"
+              <template v-else>
+                <section
+                  v-for="section in page.sections"
+                  :key="`${page.key || page.id}-${section.key}`"
+                  class="menu-section"
                 >
-                  <article
-                    v-for="item in section.items"
-                    :key="item.id"
-                    class="menu-item"
-                  >
-                    <div class="menu-item-head">
-                      <h4>
-                        <span>{{ item.name }}</span>
-                        <span v-if="item.featured" class="menu-best">BEST</span>
-                      </h4>
-                      <strong class="menu-price">{{
-                        formatMenuPrice(item.price)
-                      }}</strong>
-                    </div>
-                    <div v-if="item.abv" class="menu-item-meta">
-                      <span>{{ item.abv }}</span>
-                    </div>
-                    <p v-if="item.subtitle" class="menu-item-subtitle">
-                      {{ item.subtitle }}
-                    </p>
-                    <p v-if="item.description" class="menu-item-desc">
-                      {{ item.description }}
-                    </p>
-                  </article>
-                </div>
-              </section>
+                  <div v-if="section.title" class="menu-section-head">
+                    <h3>{{ section.title }}</h3>
+                  </div>
 
-              <aside v-if="page.showJabaekjuNotice" class="menu-jabaekju">
-                <p class="menu-jabaekju-kicker">OPTIONAL UPGRADE</p>
-                <strong>{{ JABAEKJU_NOTICE.title }}</strong>
-                <p>{{ JABAEKJU_NOTICE.description }}</p>
-              </aside>
+                  <div class="menu-items">
+                    <article
+                      v-for="item in section.items"
+                      :key="`${page.key || page.id}-${section.key}-${item.id}`"
+                      class="menu-item"
+                      :data-menu-item="item.id"
+                    >
+                      <div class="menu-item-head">
+                        <div class="menu-item-title">
+                          <h4>{{ item.name }}</h4>
+                          <span v-if="item.featured" class="menu-best"
+                            >BEST</span
+                          >
+                        </div>
+                        <span class="menu-leader" aria-hidden="true"></span>
+                        <div class="menu-item-price">
+                          <strong class="menu-price">
+                            {{ formatMenuPrintPrice(item.price) }}
+                          </strong>
+                          <span v-if="item.abv" class="menu-item-abv">
+                            {{ item.abv }}
+                          </span>
+                        </div>
+                      </div>
+                      <p v-if="item.subtitle" class="menu-item-subtitle">
+                        {{ item.subtitle }}
+                      </p>
+                      <p v-if="item.description" class="menu-item-desc">
+                        {{ item.description }}
+                      </p>
+                    </article>
+                  </div>
+                </section>
+              </template>
+            </div>
+
+            <aside v-if="page.showJabaekjuNotice" class="menu-jabaekju">
+              <p class="menu-jabaekju-title">
+                <span>JABAEKJU</span>{{ JABAEKJU_NOTICE.title }}
+              </p>
+              <p class="menu-jabaekju-desc">
+                {{ JABAEKJU_NOTICE.description }}
+              </p>
+            </aside>
+
+            <div
+              v-if="page.layout === 'whisky'"
+              class="menu-whisky-art"
+              aria-hidden="true"
+            >
+              <img :src="whiskyArtImage" alt="" />
             </div>
 
             <footer class="menu-page-foot">
-              <span>HONJAYA · BAR &amp; LOUNGE</span>
-              <span>ALL PRICES IN KRW</span>
+              <p class="menu-foot-note">
+                주문은 QR 오더를 이용하시거나, 직원에게 직접 말씀해 주세요.
+              </p>
+              <span class="menu-page-count">
+                {{ String(pageIndex + 1).padStart(2, "0") }} /
+                {{ String(pages.length).padStart(2, "0") }}
+              </span>
             </footer>
           </article>
         </div>
@@ -156,15 +261,24 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
 import { useRouter } from "vue-router";
-import logoImage from "@/assets/logo.png";
+import branchImage from "@/assets/menu-branch.svg";
+import whiskyArtImage from "@/assets/menu-whisky-glasses.svg";
 import { fetchList } from "@/lib/supabase";
 import {
   JABAEKJU_NOTICE,
   buildMenuPrintCategorySummary,
   buildMenuPrintPages,
-  formatMenuPrice,
+  formatMenuPrintPrice,
+  paginateMenuPrintPages,
 } from "@/lib/menuPrint";
 
 const router = useRouter();
@@ -175,6 +289,11 @@ const categories = ref([]);
 const products = ref([]);
 const selectedCategoryIds = ref([]);
 
+const previewRoot = ref(null);
+const isPaginating = ref(false);
+const paginatedPages = ref([]);
+let paginationRun = 0;
+
 const categorySummary = computed(() =>
   buildMenuPrintCategorySummary({
     categories: categories.value,
@@ -183,12 +302,16 @@ const categorySummary = computed(() =>
   })
 );
 
-const pages = computed(() =>
+const rawPages = computed(() =>
   buildMenuPrintPages({
     categories: categories.value,
     products: products.value,
     selectedCategoryIds: selectedCategoryIds.value,
   })
+);
+
+const pages = computed(() =>
+  paginatedPages.value.length > 0 ? paginatedPages.value : rawPages.value
 );
 
 function selectAllCategories() {
@@ -204,9 +327,97 @@ function goProducts() {
 }
 
 function printMenu() {
-  if (pages.value.length === 0) return;
+  if (isPaginating.value || pages.value.length === 0) return;
   window.print();
 }
+
+function whiskyItems(page) {
+  return (page.sections || []).flatMap((section) => section.items || []);
+}
+
+function collectMeasurements(root) {
+  const measurements = {};
+
+  root.querySelectorAll("[data-category-page]").forEach((pageElement) => {
+    const categoryId = pageElement.getAttribute("data-category-page");
+    const bodyElement = pageElement.querySelector(".menu-page-body");
+
+    if (!categoryId || !bodyElement) return;
+
+    const itemHeights = {};
+    pageElement.querySelectorAll("[data-menu-item]").forEach((itemElement) => {
+      const itemId = itemElement.getAttribute("data-menu-item");
+      if (!itemId) return;
+
+      itemHeights[itemId] = itemElement.getBoundingClientRect().height;
+    });
+
+    const tableHeadElement = pageElement.querySelector(".whisky-table thead");
+
+    measurements[categoryId] = {
+      availableHeight: bodyElement.clientHeight,
+      itemHeights,
+      tableHeadHeight: tableHeadElement
+        ? tableHeadElement.getBoundingClientRect().height
+        : 0,
+    };
+  });
+
+  return measurements;
+}
+
+async function paginatePreview() {
+  const run = ++paginationRun;
+  const sourcePages = rawPages.value;
+
+  if (sourcePages.length === 0) {
+    paginatedPages.value = [];
+    isPaginating.value = false;
+    return;
+  }
+
+  isPaginating.value = true;
+  paginatedPages.value = [];
+  await nextTick();
+  if (run !== paginationRun) return;
+
+  if (typeof document !== "undefined" && document.fonts?.ready) {
+    try {
+      await document.fonts.ready;
+    } catch (error) {
+      console.warn("메뉴판 폰트 로딩 대기 실패:", error);
+    }
+  }
+  if (run !== paginationRun) return;
+
+  await nextTick();
+  if (run !== paginationRun) return;
+
+  const rootElement = previewRoot.value;
+  if (!rootElement) {
+    isPaginating.value = false;
+    return;
+  }
+
+  const measurements = collectMeasurements(rootElement);
+  paginatedPages.value = paginateMenuPrintPages(sourcePages, measurements);
+
+  if (run === paginationRun) {
+    isPaginating.value = false;
+  }
+}
+
+function handleFontsLoadingDone() {
+  paginatePreview();
+}
+
+watch(
+  rawPages,
+  () => {
+    paginatePreview();
+  },
+  { flush: "post" }
+);
 
 async function loadData() {
   isLoading.value = true;
@@ -247,11 +458,18 @@ const PRINT_BODY_CLASS = "menu-print-open";
 
 onMounted(() => {
   document.body.classList.add(PRINT_BODY_CLASS);
+  if (document.fonts?.addEventListener) {
+    document.fonts.addEventListener("loadingdone", handleFontsLoadingDone);
+  }
   loadData();
 });
 
 onBeforeUnmount(() => {
+  paginationRun += 1;
   document.body.classList.remove(PRINT_BODY_CLASS);
+  if (document.fonts?.removeEventListener) {
+    document.fonts.removeEventListener("loadingdone", handleFontsLoadingDone);
+  }
 });
 </script>
 
@@ -412,12 +630,18 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   margin: 0 0 10px;
   padding: 0 4px;
   font-size: 12px;
   font-weight: 700;
   color: rgba(255, 255, 255, 0.65);
+}
+
+.preview-status {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.42);
 }
 
 .empty-state {
@@ -437,255 +661,496 @@ onBeforeUnmount(() => {
 
 .menu-print-preview {
   display: grid;
-  gap: 22px;
+  gap: 28px;
   width: fit-content;
   margin: 0 auto;
+  transition: opacity 0.18s ease;
+}
+
+.menu-print-preview.is-paginating {
+  opacity: 0.35;
+  pointer-events: none;
 }
 
 .menu-page {
+  position: relative;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   width: 210mm;
-  min-height: 297mm;
-  padding: 13mm 13mm 11mm;
-  border-top: 2.2mm solid #17131d;
-  background: #fcfaf5;
-  color: #17131d;
-  font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo",
-    "Noto Sans KR", sans-serif;
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.35);
+  height: 297mm;
+  max-height: 297mm;
+  padding: 11mm 14mm 9.5mm;
+  overflow: hidden;
+  color: #2a221b;
+  font-family: "Noto Serif KR", "Nanum Myeongjo", "Batang", Georgia, serif;
+  background-color: #f4efe6;
+  background-image: radial-gradient(
+      ellipse at 18% 12%,
+      rgba(255, 252, 245, 0.72),
+      transparent 52%
+    ),
+    radial-gradient(
+      ellipse at 82% 88%,
+      rgba(212, 196, 170, 0.22),
+      transparent 55%
+    ),
+    radial-gradient(
+      ellipse at center,
+      transparent 58%,
+      rgba(159, 137, 110, 0.24) 100%
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(120, 99, 76, 0.025) 0,
+      rgba(120, 99, 76, 0.025) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E");
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.38);
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
 
-.menu-page-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 6mm;
-  padding-bottom: 5mm;
-  border-bottom: 0.35mm solid #17131d;
+.menu-page::before {
+  content: "";
+  position: absolute;
+  inset: 5.5mm;
+  border: 0.2mm solid rgba(126, 106, 84, 0.28);
+  pointer-events: none;
 }
 
-.menu-brand-block {
+.menu-watermark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(-14deg);
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 112pt;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: rgba(110, 90, 68, 0.045);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
+.menu-page-head {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 0 0 4mm;
+  text-align: center;
+}
+
+.menu-head-branch {
+  position: absolute;
+  top: -1mm;
+  width: 34mm;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.menu-head-branch-left {
+  left: -5mm;
+}
+
+.menu-head-branch-right {
+  right: -5mm;
+  transform: scaleX(-1);
+}
+
+.menu-head-branch img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.menu-brand-wordmark {
+  margin: 0;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 8pt;
+  font-weight: 600;
+  letter-spacing: 0.48em;
+  text-indent: 0.48em;
+  color: #3b3027;
+}
+
+.menu-script-title {
+  margin: 0.8mm 0 0.4mm;
+  font-family: "Pinyon Script", "Cormorant Garamond", Georgia, serif;
+  font-size: 52pt;
+  font-weight: 400;
+  line-height: 0.96;
+  letter-spacing: 0.01em;
+  color: #211a14;
+}
+
+.menu-script-title.is-serif {
+  font-family: "Cormorant Garamond", "Noto Serif KR", Georgia, serif;
+  font-size: 38pt;
+  letter-spacing: 0.06em;
+}
+
+.menu-hero-subtitle {
+  margin: 1.5mm 0 0;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 8.5pt;
+  font-weight: 600;
+  letter-spacing: 0.36em;
+  text-indent: 0.36em;
+  color: #4f4135;
+}
+
+.menu-hero-korean {
+  margin: 0.8mm 0 0;
+  font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
+  font-size: 9.5pt;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: #5d4c3d;
+}
+
+.menu-head-ornament {
   display: flex;
   align-items: center;
-  gap: 6mm;
-  min-width: 0;
+  justify-content: center;
+  gap: 2.6mm;
+  margin-top: 2.6mm;
 }
 
-.menu-logo {
+.menu-head-ornament span {
   display: block;
-  width: auto;
-  max-width: 34mm;
-  max-height: 18mm;
-  object-fit: contain;
+  width: 16mm;
+  height: 0.2mm;
+  background: linear-gradient(90deg, transparent, #9d886f, transparent);
 }
 
-.menu-eyebrow {
-  margin: 0 0 1.2mm;
-  font-size: 7.5pt;
-  font-weight: 700;
-  letter-spacing: 0.3em;
-  color: #9a6b2f;
-}
-
-.menu-title-block h2 {
-  margin: 0;
-  font-family: "Georgia", "Times New Roman", "Nanum Myeongjo", serif;
-  font-size: 25pt;
-  line-height: 1.05;
-  letter-spacing: -0.01em;
-  color: #17131d;
-}
-
-.menu-page-marker {
-  flex-shrink: 0;
-  color: #17131d;
-  text-align: right;
-}
-
-.menu-page-marker span {
-  display: block;
-  font-family: "Georgia", "Times New Roman", serif;
-  font-size: 19pt;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.menu-page-marker small {
-  font-size: 7.5pt;
-  letter-spacing: 0.14em;
-  color: #8a7a68;
+.menu-head-ornament i {
+  width: 1.4mm;
+  height: 1.4mm;
+  border: 0.2mm solid #8b7359;
+  transform: rotate(45deg);
 }
 
 .menu-page-body {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  padding-top: 6mm;
+  min-height: 0;
+  padding-top: 0.8mm;
+  overflow: hidden;
 }
 
 .menu-section + .menu-section {
-  margin-top: 6mm;
+  margin-top: 5mm;
 }
 
 .menu-section-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: center;
   gap: 4mm;
-  margin-bottom: 3mm;
-  padding-bottom: 1.8mm;
-  border-bottom: 0.25mm solid #d8cdbb;
+  box-sizing: border-box;
+  height: 8mm;
+  margin: 0 0 4.5mm;
+}
+
+.menu-section-head::before,
+.menu-section-head::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 0.22mm;
+  background: linear-gradient(90deg, transparent, #a38d74 55%, #a38d74);
+}
+
+.menu-section-head::after {
+  background: linear-gradient(90deg, #a38d74, #a38d74 45%, transparent);
 }
 
 .menu-section-head h3 {
   margin: 0;
-  font-family: "Georgia", "Times New Roman", serif;
-  font-size: 14pt;
-  color: #17131d;
-}
-
-.menu-section-head span {
-  font-size: 7pt;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #9a6b2f;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 16pt;
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #2b221b;
+  white-space: nowrap;
 }
 
 .menu-items {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1mm 8mm;
-}
-
-.menu-items.single-section {
-  align-content: start;
+  column-gap: 12mm;
+  row-gap: 7.5mm;
+  align-items: start;
 }
 
 .menu-item {
-  padding: 3.4mm 0 3.2mm;
-  border-bottom: 0.22mm dotted #c9bba7;
+  min-width: 0;
   break-inside: avoid;
   page-break-inside: avoid;
 }
 
 .menu-item-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 3mm;
+  align-items: flex-start;
+  gap: 1.4mm;
 }
 
-.menu-item-head h4 {
+.menu-item-title {
   display: flex;
+  flex: 0 1 auto;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 1.8mm;
+  align-items: baseline;
+  gap: 1.4mm;
   min-width: 0;
-  margin: 0;
-  font-size: 11.5pt;
-  font-weight: 800;
-  line-height: 1.28;
-  letter-spacing: -0.01em;
-  color: #17131d;
 }
 
-.menu-best {
-  padding: 0.3mm 1.8mm;
-  border: 0.2mm solid #b78545;
-  border-radius: 5mm;
-  font-size: 6.2pt;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  color: #8a5a1f;
+.menu-item-title h4 {
+  margin: 0;
+  font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
+  font-size: 14.5pt;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  color: #241c16;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.menu-leader {
+  flex: 1 1 5mm;
+  min-width: 4mm;
+  height: 0;
+  margin-top: 3.2mm;
+  border-bottom: 0.22mm dotted #a7947f;
+}
+
+.menu-item-price {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4mm;
 }
 
 .menu-price {
-  flex-shrink: 0;
-  font-size: 10pt;
-  font-weight: 800;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 14.5pt;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.03em;
   font-variant-numeric: tabular-nums;
-  color: #8a5a1f;
+  color: #2c2118;
   white-space: nowrap;
 }
 
-.menu-item-meta {
-  margin-top: 1mm;
-  font-size: 7pt;
+.menu-item-abv {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 8.2pt;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.14em;
+  color: #7a6654;
+  white-space: nowrap;
+}
+
+.menu-best {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 7.5pt;
+  font-style: italic;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #9a6b2f;
+  letter-spacing: 0.14em;
+  color: #8a3e2a;
 }
 
 .menu-item-subtitle {
-  margin: 1.4mm 0 0;
-  font-size: 7.5pt;
-  font-weight: 700;
+  margin: 1.3mm 0 0;
+  font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
+  font-size: 8.9pt;
+  font-weight: 600;
   line-height: 1.45;
-  color: #8a5a1f;
+  color: #5f5042;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
 .menu-item-desc {
-  margin: 1.4mm 0 0;
-  font-size: 8.4pt;
-  line-height: 1.5;
-  color: #554d5c;
+  margin: 1mm 0 0;
+  font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
+  font-size: 9.7pt;
+  font-weight: 400;
+  line-height: 1.62;
+  color: #3e352d;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
 .menu-item-subtitle + .menu-item-desc {
-  margin-top: 0.8mm;
+  margin-top: 0.7mm;
+}
+
+.whisky-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.whisky-table th {
+  padding: 0 0 3mm;
+  border-bottom: 0.35mm solid #7d6854;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 8.5pt;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  color: #3f3328;
+  text-align: left;
+}
+
+.whisky-col-price {
+  width: 34mm;
+  padding-right: 1mm !important;
+  text-align: right !important;
+}
+
+.whisky-row td {
+  padding: 4mm 0;
+  border-bottom: 0.2mm solid rgba(126, 106, 84, 0.35);
+  vertical-align: top;
+}
+
+.whisky-name-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2mm;
+}
+
+.whisky-name {
+  font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
+  font-size: 13.5pt;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #261e17;
+}
+
+.whisky-abv {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 8.2pt;
+  letter-spacing: 0.14em;
+  color: #7a6654;
+}
+
+.whisky-subtitle {
+  margin: 1.2mm 0 0;
+  font-size: 8.8pt;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #5f5042;
+}
+
+.whisky-desc {
+  margin: 0.8mm 0 0;
+  font-size: 9.4pt;
+  line-height: 1.58;
+  color: #3e352d;
+}
+
+.whisky-price-cell {
+  padding-right: 1mm !important;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 14pt;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #2c2118;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .menu-jabaekju {
-  margin-top: auto;
-  padding: 3.6mm 4.5mm;
-  border: 0.25mm solid #cfb07a;
-  border-left: 1.2mm solid #b78545;
-  border-radius: 1.5mm;
-  background: #f6eedf;
+  position: relative;
+  flex: 0 0 auto;
+  margin-top: 2mm;
+  padding: 3.2mm 4mm 3.4mm;
+  border-top: 0.22mm solid #a8957f;
+  border-bottom: 0.22mm solid #a8957f;
+  text-align: center;
   break-inside: avoid;
 }
 
-.menu-jabaekju-kicker {
-  margin: 0 0 1.2mm;
-  font-size: 6.4pt;
-  font-weight: 800;
-  letter-spacing: 0.22em;
-  color: #9a6b2f;
-}
-
-.menu-jabaekju strong {
-  display: block;
+.menu-jabaekju-title {
+  margin: 0;
+  font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
   font-size: 10.5pt;
-  font-weight: 800;
-  color: #17131d;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #2a211a;
 }
 
-.menu-jabaekju p:last-child {
+.menu-jabaekju-title span {
+  margin-right: 2mm;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 8pt;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  color: #8a3e2a;
+}
+
+.menu-jabaekju-desc {
   margin: 1.2mm 0 0;
-  font-size: 8.4pt;
-  line-height: 1.5;
-  color: #554d5c;
+  font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
+  font-size: 8.8pt;
+  line-height: 1.55;
+  color: #55483c;
+  word-break: keep-all;
+}
+
+.menu-whisky-art {
+  position: relative;
+  flex: 0 0 auto;
+  padding-top: 3mm;
+  text-align: center;
+}
+
+.menu-whisky-art img {
+  display: block;
+  width: 100%;
+  max-height: 24mm;
+  object-fit: contain;
+  opacity: 0.86;
 }
 
 .menu-page-foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 4mm;
-  margin-top: 5mm;
-  padding-top: 2.8mm;
-  border-top: 0.25mm solid #d8cdbb;
-  font-size: 6.4pt;
+  position: relative;
+  flex: 0 0 auto;
+  margin-top: 3.5mm;
+  padding-top: 2.5mm;
+  border-top: 0.2mm solid rgba(126, 106, 84, 0.35);
+  text-align: center;
+}
+
+.menu-foot-note {
+  margin: 0;
+  font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
+  font-size: 8.2pt;
+  line-height: 1.45;
+  letter-spacing: 0.05em;
+  color: #5a4c3e;
+  word-break: keep-all;
+}
+
+.menu-page-count {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 8pt;
   letter-spacing: 0.16em;
-  color: #9b8e7e;
+  color: #8a7763;
 }
 
 @media (max-width: 1100px) {
@@ -772,15 +1237,20 @@ onBeforeUnmount(() => {
     display: block;
     width: 210mm !important;
     margin: 0 !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
   }
 
   body.menu-print-open .menu-page {
-    width: 210mm;
-    max-width: none;
+    width: 210mm !important;
+    height: 297mm !important;
+    max-height: 297mm !important;
     margin: 0 !important;
-    box-shadow: none;
+    box-shadow: none !important;
+    overflow: hidden !important;
     break-after: page;
     page-break-after: always;
+    break-inside: avoid;
   }
 
   body.menu-print-open .menu-page:last-child {

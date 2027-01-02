@@ -97,9 +97,12 @@ export function formatMenuAbv(value) {
   const text = String(value || "").trim();
   if (!text) return "";
 
-  const bare = text.replace(/%$/, "").trim();
+  const bare = text
+    .replace(/^alc\.?\s*/i, "")
+    .replace(/%$/, "")
+    .trim();
   if (/^\d+(\.\d+)?$/.test(bare)) {
-    return `Alc ${bare}%`;
+    return `ALC. ${bare}%`;
   }
 
   return text;
@@ -110,6 +113,149 @@ export function formatMenuPrice(value) {
   if (!Number.isFinite(amount)) return "0원";
 
   return `${amount.toLocaleString("ko-KR")}원`;
+}
+
+export function formatMenuPrintPrice(value) {
+  const amount = Number(value || 0);
+  if (!Number.isFinite(amount)) return "0";
+
+  return amount.toLocaleString("ko-KR");
+}
+
+const COCKTAIL_PRESENTATIONS = {
+  signature: {
+    title: "Signature",
+    subtitle: "EXCLUSIVELY OURS",
+    koreanSubtitle: "혼자야 시그니처",
+    useScript: true,
+  },
+  light: {
+    title: "Light",
+    subtitle: "LIGHT & REFRESHING",
+    koreanSubtitle: "혼자야 라이트 칵테일",
+    useScript: true,
+  },
+  medium: {
+    title: "Medium",
+    subtitle: "BALANCED & SMOOTH",
+    koreanSubtitle: "혼자야 미디엄 칵테일",
+    useScript: true,
+  },
+  strong: {
+    title: "Strong",
+    subtitle: "BOLD & SPIRITED",
+    koreanSubtitle: "혼자야 스트롱 칵테일",
+    useScript: true,
+  },
+  intense: {
+    title: "Intense",
+    subtitle: "DEEP & INTENSE",
+    koreanSubtitle: "혼자야 인텐스 칵테일",
+    useScript: true,
+  },
+};
+
+function getCocktailPresentationKey(category) {
+  const { name, code } = normalizeCategoryKey(category);
+  const combined = `${name} ${code}`;
+
+  if (combined.includes("signature") || combined.includes("시그니처")) {
+    return "signature";
+  }
+  if (combined.includes("light") || combined.includes("라이트")) {
+    return "light";
+  }
+  if (combined.includes("medium") || combined.includes("미디엄")) {
+    return "medium";
+  }
+  if (combined.includes("strong") || combined.includes("스트롱")) {
+    return "strong";
+  }
+  if (combined.includes("intense") || combined.includes("인텐스")) {
+    return "intense";
+  }
+
+  return "";
+}
+
+function getMenuPrintPresentation(category, kind) {
+  if (kind === "whisky") {
+    return {
+      title: "Menu",
+      subtitle: "WHISKY COLLECTION",
+      koreanSubtitle: "혼자야 위스키 컬렉션",
+      useScript: true,
+    };
+  }
+
+  if (kind === "food") {
+    return {
+      title: "Food",
+      subtitle: "KITCHEN",
+      koreanSubtitle: "혼자야 푸드",
+      useScript: true,
+    };
+  }
+
+  if (kind === "cocktail") {
+    const key = getCocktailPresentationKey(category);
+    if (key) return COCKTAIL_PRESENTATIONS[key];
+  }
+
+  const { name, code } = normalizeCategoryKey(category);
+  const displayName = String(category?.name || "").trim();
+
+  if (name.includes("샷") || name.includes("shot") || code.includes("shot")) {
+    return {
+      title: "Shot",
+      subtitle: "ONE FOR THE MOMENT",
+      koreanSubtitle: "혼자야 샷",
+      useScript: true,
+    };
+  }
+
+  if (
+    name.includes("논알콜") ||
+    name.includes("무알콜") ||
+    name.includes("non") ||
+    code.includes("non")
+  ) {
+    return {
+      title: "Zero Proof",
+      subtitle: "NON-ALCOHOLIC",
+      koreanSubtitle: "혼자야 논알콜",
+      useScript: true,
+    };
+  }
+
+  if (name.includes("맥주") || name.includes("beer") || code.includes("beer")) {
+    return {
+      title: "Beer",
+      subtitle: "COLD & CRISP",
+      koreanSubtitle: "혼자야 맥주",
+      useScript: true,
+    };
+  }
+
+  if (
+    name.includes("소프트") ||
+    name.includes("soft") ||
+    code.includes("soft")
+  ) {
+    return {
+      title: "Soft Drink",
+      subtitle: "REFRESHING",
+      koreanSubtitle: "혼자야 소프트드링크",
+      useScript: true,
+    };
+  }
+
+  return {
+    title: displayName || "Menu",
+    subtitle: "HONJAYA",
+    koreanSubtitle: "",
+    useScript: /^[\x20-\x7E]+$/.test(displayName),
+  };
 }
 
 function sortProducts(items) {
@@ -202,6 +348,7 @@ export function buildMenuPrintPages({
     .forEach((category) => {
       const categoryId = String(category.id || "");
       const kind = getMenuPrintCategoryKind(category);
+      const presentation = getMenuPrintPresentation(category, kind);
       const categoryProducts = sortProducts(
         visibleProducts.filter((product) =>
           getProductCategoryIds(product).has(categoryId)
@@ -226,8 +373,12 @@ export function buildMenuPrintPages({
 
         pages.push({
           id: categoryId,
-          title: String(category.name || "").trim() || "Food",
-          eyebrow: "KITCHEN",
+          key: categoryId,
+          categoryId,
+          title: presentation.title,
+          eyebrow: presentation.subtitle,
+          presentation,
+          layout: "grid",
           kind,
           showJabaekjuNotice: false,
           sections,
@@ -237,16 +388,12 @@ export function buildMenuPrintPages({
 
       pages.push({
         id: categoryId,
-        title:
-          kind === "whisky"
-            ? "WHISKY collection"
-            : String(category.name || "").trim() || "MENU",
-        eyebrow:
-          kind === "cocktail"
-            ? "COCKTAIL"
-            : kind === "whisky"
-            ? "SINGLE MALT & BLENDED"
-            : "HONJAYA",
+        key: categoryId,
+        categoryId,
+        title: presentation.title,
+        eyebrow: presentation.subtitle,
+        presentation,
+        layout: kind === "whisky" ? "whisky" : "grid",
         kind,
         showJabaekjuNotice: kind === "cocktail",
         sections: [{ key: "main", title: "", items: categoryProducts }],
@@ -254,4 +401,170 @@ export function buildMenuPrintPages({
     });
 
   return pages;
+}
+
+const MM_TO_PX = 96 / 25.4;
+const GRID_ROW_GAP_PX = 7.5 * MM_TO_PX;
+const SECTION_HEAD_BLOCK_PX = 12.5 * MM_TO_PX;
+const SECTION_GAP_PX = 5 * MM_TO_PX;
+const PAGE_SAFETY_PX = 2 * MM_TO_PX;
+const FALLBACK_GRID_ITEM_PX = 28 * MM_TO_PX;
+const FALLBACK_WHISKY_ROW_PX = 17 * MM_TO_PX;
+const FALLBACK_WHISKY_HEAD_PX = 11 * MM_TO_PX;
+
+function createPaginatedPage(basePage, index, sections) {
+  const pageNumber = index + 1;
+
+  return {
+    ...basePage,
+    key: `${basePage.categoryId || basePage.id}-${pageNumber}`,
+    pageInCategory: pageNumber,
+    sections,
+  };
+}
+
+function buildGridRows(items, itemHeights) {
+  const rows = [];
+
+  for (let index = 0; index < items.length; index += 2) {
+    const rowItems = [items[index]];
+    if (items[index + 1]) rowItems.push(items[index + 1]);
+
+    const rowHeight = rowItems.reduce(
+      (maxHeight, item) =>
+        Math.max(maxHeight, itemHeights[item.id] || FALLBACK_GRID_ITEM_PX),
+      0
+    );
+
+    rows.push({ items: rowItems, height: rowHeight });
+  }
+
+  return rows;
+}
+
+function paginateGridPage(page, measurement) {
+  const availableHeight = Math.max(
+    0,
+    measurement.availableHeight - PAGE_SAFETY_PX
+  );
+  const itemHeights = measurement.itemHeights || {};
+  const result = [];
+  let currentSections = [];
+  let usedHeight = 0;
+
+  const flushPage = () => {
+    if (currentSections.length > 0) {
+      result.push(createPaginatedPage(page, result.length, currentSections));
+    }
+    currentSections = [];
+    usedHeight = 0;
+  };
+
+  page.sections.forEach((section) => {
+    const rows = buildGridRows(section.items, itemHeights);
+    const hasTitle = Boolean(section.title);
+    let sectionStarted = false;
+
+    rows.forEach((row) => {
+      const baseCost =
+        row.height + (hasTitle && !sectionStarted ? SECTION_HEAD_BLOCK_PX : 0);
+      let cost = baseCost;
+
+      if (sectionStarted) {
+        cost += GRID_ROW_GAP_PX;
+      } else if (currentSections.length > 0) {
+        cost += SECTION_GAP_PX;
+      }
+
+      if (usedHeight + cost > availableHeight && currentSections.length > 0) {
+        flushPage();
+        sectionStarted = false;
+        cost = row.height + (hasTitle ? SECTION_HEAD_BLOCK_PX : 0);
+      }
+
+      if (!sectionStarted) {
+        currentSections.push({
+          key: section.key,
+          title: section.title,
+          items: [],
+        });
+        sectionStarted = true;
+      }
+
+      const targetSection = currentSections[currentSections.length - 1];
+      targetSection.items.push(...row.items);
+      usedHeight += cost;
+    });
+  });
+
+  flushPage();
+
+  return result.length > 0
+    ? result
+    : [createPaginatedPage(page, 0, page.sections)];
+}
+
+function paginateWhiskyPage(page, measurement) {
+  const availableHeight = Math.max(
+    0,
+    measurement.availableHeight -
+      PAGE_SAFETY_PX -
+      (measurement.tableHeadHeight || FALLBACK_WHISKY_HEAD_PX)
+  );
+  const itemHeights = measurement.itemHeights || {};
+  const items = page.sections.flatMap((section) => section.items);
+  const result = [];
+  let currentItems = [];
+  let usedHeight = 0;
+
+  const flushPage = () => {
+    if (currentItems.length === 0) return;
+
+    result.push(
+      createPaginatedPage(page, result.length, [
+        { key: "main", title: "", items: currentItems },
+      ])
+    );
+    currentItems = [];
+    usedHeight = 0;
+  };
+
+  items.forEach((item) => {
+    const itemHeight = itemHeights[item.id] || FALLBACK_WHISKY_ROW_PX;
+
+    if (usedHeight + itemHeight > availableHeight && currentItems.length > 0) {
+      flushPage();
+    }
+
+    currentItems.push(item);
+    usedHeight += itemHeight;
+  });
+
+  flushPage();
+
+  return result.length > 0
+    ? result
+    : [createPaginatedPage(page, 0, page.sections)];
+}
+
+export function paginateMenuPrintPages(pages = [], measurements = {}) {
+  const pageList = Array.isArray(pages) ? pages : [];
+
+  return pageList.flatMap((page) => {
+    const measurement = measurements[page.id];
+
+    if (
+      !measurement ||
+      !Number.isFinite(measurement.availableHeight) ||
+      measurement.availableHeight <= 0
+    ) {
+      return [createPaginatedPage(page, 0, page.sections)];
+    }
+
+    if (page.layout === "whisky") {
+      return paginateWhiskyPage(page, measurement);
+    }
+
+    return paginateGridPage(page, measurement);
+  });
 }

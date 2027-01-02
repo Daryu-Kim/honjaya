@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 98" fill="none">
+  <g stroke="#2b2520" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 20 L43 63 Q45 74 57 74 L82 74 Q94 74 96 63 L103 20 Z" />
+    <path d="M40 44 C54 48 85 48 99 44" stroke-width=".85" />
+    <path d="M47 28 L51 58" stroke-width=".7" opacity=".55" />
+    <path d="M141 20 C147 43 160 54 176 54 C192 54 205 43 211 20 Z" />
+    <path d="M176 54 L176 77" />
+    <path d="M159 78 C168 75 184 75 193 78" />
+    <path d="M149 31 C160 37 192 37 203 31" stroke-width=".85" />
+    <path d="M264 18 C257 37 265 57 286 63 L304 63 C325 57 333 37 326 18 Z" />
+    <path d="M295 63 L295 78" />
+    <path d="M276 80 C284 77 306 77 314 80" />
+    <path d="M272 34 C283 41 307 41 318 34" stroke-width=".85" />
+    <path d="M419 11 L443 11 L445 27 C452 33 458 42 458 54 L458 75 Q458 82 451 82 L411 82 Q404 82 404 75 L404 54 C404 42 410 33 417 27 Z" />
+    <path d="M419 27 C426 31 436 31 443 27" stroke-width=".85" />
+    <path d="M404 56 L458 56" stroke-width=".85" />
+    <path d="M423 43 L439 43" stroke-width=".85" />
+    <path d="M423 48 L439 48" stroke-width=".85" />
+  </g>
+  <g fill="#2b2520" font-family="Cormorant Garamond, Georgia, serif" font-size="10" font-weight="600" letter-spacing="2.2" text-anchor="middle" opacity=".82">
+    <text x="69" y="95">30 ML</text>
+    <text x="176" y="95">45 ML</text>
+    <text x="295" y="95">60 ML</text>
+    <text x="431" y="95">BOTTLE</text>
+  </g>
+</svg>
