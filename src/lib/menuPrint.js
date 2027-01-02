@@ -94,18 +94,29 @@ function normalizeMenuPrint(product) {
 }
 
 export function formatMenuAbv(value) {
-  const text = String(value || "").trim();
+  const text = String(value ?? "").trim();
   if (!text) return "";
 
-  const bare = text
-    .replace(/^alc\.?\s*/i, "")
-    .replace(/%$/, "")
-    .trim();
-  if (/^\d+(\.\d+)?$/.test(bare)) {
-    return `ALC. ${bare}%`;
+  const match = text.match(/^(?:alc\.?\s*)?(\d+(?:\.\d+)?)\s*%?$/i);
+
+  return match ? `Alc ${match[1]}%` : text;
+}
+
+const DESCRIPTION_ABV_PATTERN =
+  /\s*(?:[·•]\s*)?Alc\.?\s*(\d+(?:\.\d+)?)\s*%\s*$/i;
+
+export function splitMenuDescriptionAbv(value) {
+  const text = String(value || "").trim();
+  const match = text.match(DESCRIPTION_ABV_PATTERN);
+
+  if (!match) {
+    return { description: text, abv: "" };
   }
 
-  return text;
+  return {
+    description: text.slice(0, match.index).trim(),
+    abv: formatMenuAbv(match[1]),
+  };
 }
 
 export function formatMenuPrice(value) {
@@ -270,19 +281,21 @@ function sortProducts(items) {
   });
 }
 
-function mapProduct(product) {
+function mapProduct(product, options = {}) {
   const menuPrint = normalizeMenuPrint(product);
   const content = resolveProductContent(product, {
     description: menuPrint.description,
   });
+  const described = splitMenuDescriptionAbv(content.description);
+  const abv = formatMenuAbv(menuPrint.abv) || described.abv;
 
   return {
     id: String(product.id || ""),
     name: String(product.productName || "").trim(),
     price: Math.max(0, Number(product.basePrice ?? product.price ?? 0)),
-    abv: formatMenuAbv(menuPrint.abv),
+    abv: options.includeAbv === false ? "" : abv,
     subtitle: content.subtitle,
-    description: content.description,
+    description: described.description,
     featured: menuPrint.featured === true,
     section: String(menuPrint.section || "")
       .trim()
@@ -353,7 +366,7 @@ export function buildMenuPrintPages({
         visibleProducts.filter((product) =>
           getProductCategoryIds(product).has(categoryId)
         )
-      ).map(mapProduct);
+      ).map((product) => mapProduct(product, { includeAbv: kind !== "food" }));
 
       if (categoryProducts.length === 0) return;
 
@@ -404,13 +417,13 @@ export function buildMenuPrintPages({
 }
 
 const MM_TO_PX = 96 / 25.4;
-const GRID_ROW_GAP_PX = 7.5 * MM_TO_PX;
-const SECTION_HEAD_BLOCK_PX = 12.5 * MM_TO_PX;
+const GRID_ROW_GAP_PX = 8.5 * MM_TO_PX;
+const SECTION_HEAD_BLOCK_PX = 14.5 * MM_TO_PX;
 const SECTION_GAP_PX = 5 * MM_TO_PX;
 const PAGE_SAFETY_PX = 2 * MM_TO_PX;
-const FALLBACK_GRID_ITEM_PX = 28 * MM_TO_PX;
-const FALLBACK_WHISKY_ROW_PX = 17 * MM_TO_PX;
-const FALLBACK_WHISKY_HEAD_PX = 11 * MM_TO_PX;
+const FALLBACK_GRID_ITEM_PX = 32 * MM_TO_PX;
+const FALLBACK_WHISKY_ROW_PX = 20 * MM_TO_PX;
+const FALLBACK_WHISKY_HEAD_PX = 12 * MM_TO_PX;
 
 function createPaginatedPage(basePage, index, sections) {
   const pageNumber = index + 1;

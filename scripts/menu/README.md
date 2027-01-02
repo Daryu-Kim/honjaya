@@ -50,7 +50,8 @@ pnpm menu:import -- --file menu-data/menu.json --apply --stock=500
       },
       "optionGroups": [],
       "subtitle": "진 · 드라이 베르무트",
-      "description": "진의 선명하고 드라이한 풍미를 담은 클래식 칵테일 · Alc 30%"
+      "abv": "30",
+      "description": "진의 선명하고 드라이한 풍미를 담은 클래식 칵테일"
     },
     { "name": "감자튀김", "price": 8000, "category": "푸드" }
   ]
@@ -67,6 +68,7 @@ pnpm menu:import -- --file menu-data/menu.json --apply --stock=500
 - `recipeInfo`를 쓰지 않는 항목은 기존 레시피가 그대로 유지됩니다(예: DB에 이미 정리된 레시피가 있는 메뉴).
 - `--recipes-only`로 실행하면 `recipeInfo`가 있는 항목의 레시피만 갱신합니다. 카테고리·가격·설명·재고·소프트 삭제는 계산하지 않으니, 레시피만 손볼 때 안전합니다.
 - `items[].subtitle`은 메뉴 제목 아래 소제목(들어간 재료)이고, `items[].description`은 본설명입니다. `subtitle`을 생략하고 `description` 첫 줄 뒤에 줄바꿈(`\n`)이 있으면 임포터가 첫 줄을 소제목, 나머지를 본설명으로 자동 분리합니다.
+- `items[].description` 끝에 `· Alc 6%` 같은 표기가 있으면 임포터가 이를 떼어내 `menu_print.abv`에 숫자(`"6"`)로 저장합니다. `items[].abv`로 직접 지정할 수도 있습니다(예: `"12.5"`). 푸드 카테고리 상품은 도수를 저장하지 않습니다.
 - `items[].optionGroups`는 옵션 그룹 배열입니다. **지정하면 기존 상품의 옵션 구성도 그 값으로 맞춥니다**(빈 배열 `[]` = 옵션 제거). 키를 아예 쓰지 않으면 기존 옵션은 그대로 두고, 새 상품만 옵션 없이 추가됩니다.
 - 단, `SIGNATURE` · `LIGHT` · `MEDIUM` · `STRONG` · `INTENSE` 칵테일 카테고리 상품에는 임포터가 `자백주` 옵션(+3,000원, 단일 선택·선택 사항)을 자동으로 추가·유지합니다. 해당 카테고리에서 빠지면 자동 추가된 `자백주` 옵션은 제거됩니다.
 - `items[].stock`도 선택 사항이고, 없으면 `--stock` 기본값을 씁니다.
@@ -75,7 +77,7 @@ pnpm menu:import -- --file menu-data/menu.json --apply --stock=500
 
 | 상황 | 처리 |
 | --- | --- |
-| 이름이 같은 기존 상품 (공백/대소문자 무시) | 가격·카테고리·소제목·본설명·정렬 갱신, `deleted_at=null` / `is_active=true`로 되살림 |
+| 이름이 같은 기존 상품 (공백/대소문자 무시) | 가격·카테고리·소제목·본설명·도수(`menu_print.abv`)·정렬 갱신, `deleted_at=null` / `is_active=true`로 되살림 |
 | `optionGroups`를 지정한 항목 | 기존 옵션 구성을 그 값으로 교체(빈 배열 `[]`이면 옵션 제거), 대상 칵테일 카테고리는 `자백주` 옵션 자동 유지 |
 | `recipeInfo`를 지정한 항목 | 레시피를 그 값으로 교체(재료/제조 순서/참고사항/부제 전부) |
 | 메뉴 파일에 없는 기존 상품 | 소프트 삭제 (`deleted_at` + `is_active=false`) |

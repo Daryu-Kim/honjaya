@@ -162,15 +162,15 @@
                           <span v-if="item.featured" class="menu-best"
                             >BEST</span
                           >
-                          <span v-if="item.abv" class="whisky-abv">
-                            {{ item.abv }}
-                          </span>
                         </div>
                         <p v-if="item.subtitle" class="whisky-subtitle">
                           {{ item.subtitle }}
                         </p>
                         <p v-if="item.description" class="whisky-desc">
                           {{ item.description }}
+                        </p>
+                        <p v-if="item.abv" class="whisky-abv">
+                          {{ item.abv }}
                         </p>
                       </td>
                       <td class="whisky-price-cell">
@@ -210,9 +210,6 @@
                           <strong class="menu-price">
                             {{ formatMenuPrintPrice(item.price) }}
                           </strong>
-                          <span v-if="item.abv" class="menu-item-abv">
-                            {{ item.abv }}
-                          </span>
                         </div>
                       </div>
                       <p v-if="item.subtitle" class="menu-item-subtitle">
@@ -220,6 +217,9 @@
                       </p>
                       <p v-if="item.description" class="menu-item-desc">
                         {{ item.description }}
+                      </p>
+                      <p v-if="item.abv" class="menu-item-abv">
+                        {{ item.abv }}
                       </p>
                     </article>
                   </div>
@@ -680,7 +680,7 @@ onBeforeUnmount(() => {
   width: 210mm;
   height: 297mm;
   max-height: 297mm;
-  padding: 11mm 14mm 9.5mm;
+  padding: 12.5mm 14mm 9.5mm;
   overflow: hidden;
   color: #2a221b;
   font-family: "Noto Serif KR", "Nanum Myeongjo", "Batang", Georgia, serif;
@@ -739,7 +739,7 @@ onBeforeUnmount(() => {
 .menu-page-head {
   position: relative;
   flex: 0 0 auto;
-  padding: 0 0 4mm;
+  padding: 0 0 5mm;
   text-align: center;
 }
 
@@ -767,45 +767,46 @@ onBeforeUnmount(() => {
 }
 
 .menu-brand-wordmark {
-  margin: 0;
+  margin: 0 0 2.2mm;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 8pt;
+  font-size: 9.5pt;
   font-weight: 600;
-  letter-spacing: 0.48em;
-  text-indent: 0.48em;
+  letter-spacing: 0.52em;
+  text-indent: 0.52em;
   color: #3b3027;
 }
 
 .menu-script-title {
-  margin: 0.8mm 0 0.4mm;
+  margin: 1.8mm 0 1.8mm;
   font-family: "Pinyon Script", "Cormorant Garamond", Georgia, serif;
-  font-size: 52pt;
+  font-size: 54pt;
   font-weight: 400;
-  line-height: 0.96;
+  line-height: 1.14;
   letter-spacing: 0.01em;
   color: #211a14;
 }
 
 .menu-script-title.is-serif {
   font-family: "Cormorant Garamond", "Noto Serif KR", Georgia, serif;
-  font-size: 38pt;
+  font-size: 40pt;
+  line-height: 1.12;
   letter-spacing: 0.06em;
 }
 
 .menu-hero-subtitle {
-  margin: 1.5mm 0 0;
+  margin: 2.6mm 0 0;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 8.5pt;
+  font-size: 9.5pt;
   font-weight: 600;
-  letter-spacing: 0.36em;
-  text-indent: 0.36em;
+  letter-spacing: 0.34em;
+  text-indent: 0.34em;
   color: #4f4135;
 }
 
 .menu-hero-korean {
-  margin: 0.8mm 0 0;
+  margin: 1.4mm 0 0;
   font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
-  font-size: 9.5pt;
+  font-size: 10.5pt;
   font-weight: 500;
   letter-spacing: 0.12em;
   color: #5d4c3d;
@@ -816,7 +817,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 2.6mm;
-  margin-top: 2.6mm;
+  margin-top: 3.6mm;
 }
 
 .menu-head-ornament span {
@@ -839,7 +840,7 @@ onBeforeUnmount(() => {
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
-  padding-top: 0.8mm;
+  padding-top: 1.5mm;
   overflow: hidden;
 }
 
@@ -853,8 +854,8 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 4mm;
   box-sizing: border-box;
-  height: 8mm;
-  margin: 0 0 4.5mm;
+  height: 9.5mm;
+  margin: 0 0 5mm;
 }
 
 .menu-section-head::before,
@@ -872,7 +873,7 @@ onBeforeUnmount(() => {
 .menu-section-head h3 {
   margin: 0;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 16pt;
+  font-size: 18pt;
   font-style: italic;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -884,7 +885,7 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 12mm;
-  row-gap: 7.5mm;
+  row-gap: 8.5mm;
   align-items: start;
 }
 
@@ -912,9 +913,9 @@ onBeforeUnmount(() => {
 .menu-item-title h4 {
   margin: 0;
   font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
-  font-size: 14.5pt;
+  font-size: 16pt;
   font-weight: 600;
-  line-height: 1.28;
+  line-height: 1.32;
   letter-spacing: -0.015em;
   color: #241c16;
   word-break: keep-all;
@@ -925,7 +926,7 @@ onBeforeUnmount(() => {
   flex: 1 1 5mm;
   min-width: 4mm;
   height: 0;
-  margin-top: 3.2mm;
+  margin-top: 3.6mm;
   border-bottom: 0.22mm dotted #a7947f;
 }
 
@@ -939,7 +940,7 @@ onBeforeUnmount(() => {
 
 .menu-price {
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 14.5pt;
+  font-size: 16pt;
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: 0.03em;
@@ -949,18 +950,20 @@ onBeforeUnmount(() => {
 }
 
 .menu-item-abv {
+  display: inline-block;
+  margin: 1.4mm 0 0;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 8.2pt;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: 0.14em;
-  color: #7a6654;
+  font-size: 10pt;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.1em;
+  color: #8a3e2a;
   white-space: nowrap;
 }
 
 .menu-best {
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 7.5pt;
+  font-size: 8.5pt;
   font-style: italic;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -968,20 +971,21 @@ onBeforeUnmount(() => {
 }
 
 .menu-item-subtitle {
-  margin: 1.3mm 0 0;
+  margin: 1.5mm 0 0;
   font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
-  font-size: 8.9pt;
+  font-size: 10.2pt;
   font-weight: 600;
   line-height: 1.45;
-  color: #5f5042;
+  letter-spacing: 0.005em;
+  color: #7d4b26;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
 .menu-item-desc {
-  margin: 1mm 0 0;
+  margin: 1.1mm 0 0;
   font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
-  font-size: 9.7pt;
+  font-size: 11pt;
   font-weight: 400;
   line-height: 1.62;
   color: #3e352d;
@@ -990,7 +994,7 @@ onBeforeUnmount(() => {
 }
 
 .menu-item-subtitle + .menu-item-desc {
-  margin-top: 0.7mm;
+  margin-top: 0.8mm;
 }
 
 .whisky-table {
@@ -1000,10 +1004,10 @@ onBeforeUnmount(() => {
 }
 
 .whisky-table th {
-  padding: 0 0 3mm;
+  padding: 0 0 3.2mm;
   border-bottom: 0.35mm solid #7d6854;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 8.5pt;
+  font-size: 9.5pt;
   font-weight: 600;
   letter-spacing: 0.28em;
   color: #3f3328;
@@ -1017,7 +1021,7 @@ onBeforeUnmount(() => {
 }
 
 .whisky-row td {
-  padding: 4mm 0;
+  padding: 4.5mm 0;
   border-bottom: 0.2mm solid rgba(126, 106, 84, 0.35);
   vertical-align: top;
 }
@@ -1031,38 +1035,49 @@ onBeforeUnmount(() => {
 
 .whisky-name {
   font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
-  font-size: 13.5pt;
+  font-size: 15.5pt;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.32;
   color: #261e17;
 }
 
 .whisky-abv {
+  display: inline-block;
+  margin: 1.4mm 0 0;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 8.2pt;
-  letter-spacing: 0.14em;
-  color: #7a6654;
+  font-size: 10pt;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.1em;
+  color: #8a3e2a;
+  white-space: nowrap;
 }
 
 .whisky-subtitle {
-  margin: 1.2mm 0 0;
-  font-size: 8.8pt;
+  margin: 1.5mm 0 0;
+  font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
+  font-size: 10.2pt;
   font-weight: 600;
   line-height: 1.45;
-  color: #5f5042;
+  color: #7d4b26;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .whisky-desc {
-  margin: 0.8mm 0 0;
-  font-size: 9.4pt;
-  line-height: 1.58;
+  margin: 1mm 0 0;
+  font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
+  font-size: 11pt;
+  line-height: 1.6;
   color: #3e352d;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .whisky-price-cell {
   padding-right: 1mm !important;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 14pt;
+  font-size: 15.5pt;
   font-weight: 600;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
@@ -1074,8 +1089,8 @@ onBeforeUnmount(() => {
 .menu-jabaekju {
   position: relative;
   flex: 0 0 auto;
-  margin-top: 2mm;
-  padding: 3.2mm 4mm 3.4mm;
+  margin-top: 2.5mm;
+  padding: 3.5mm 4mm 3.7mm;
   border-top: 0.22mm solid #a8957f;
   border-bottom: 0.22mm solid #a8957f;
   text-align: center;
@@ -1085,7 +1100,7 @@ onBeforeUnmount(() => {
 .menu-jabaekju-title {
   margin: 0;
   font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
-  font-size: 10.5pt;
+  font-size: 11.5pt;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: #2a211a;
@@ -1094,16 +1109,16 @@ onBeforeUnmount(() => {
 .menu-jabaekju-title span {
   margin-right: 2mm;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 8pt;
+  font-size: 8.8pt;
   font-weight: 700;
   letter-spacing: 0.28em;
   color: #8a3e2a;
 }
 
 .menu-jabaekju-desc {
-  margin: 1.2mm 0 0;
+  margin: 1.4mm 0 0;
   font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
-  font-size: 8.8pt;
+  font-size: 9.6pt;
   line-height: 1.55;
   color: #55483c;
   word-break: keep-all;
@@ -1136,7 +1151,7 @@ onBeforeUnmount(() => {
 .menu-foot-note {
   margin: 0;
   font-family: "Noto Serif KR", "Nanum Myeongjo", serif;
-  font-size: 8.2pt;
+  font-size: 8.8pt;
   line-height: 1.45;
   letter-spacing: 0.05em;
   color: #5a4c3e;
@@ -1148,7 +1163,7 @@ onBeforeUnmount(() => {
   right: 0;
   bottom: 0;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 8pt;
+  font-size: 8.5pt;
   letter-spacing: 0.16em;
   color: #8a7763;
 }

@@ -319,6 +319,43 @@ function splitProductDescription(value) {
   return { subtitle, description };
 }
 
+const DESCRIPTION_ABV_PATTERN =
+  /(?:\s*[·•]\s*)?Alc\.?\s*(\d+(?:\.\d+)?)\s*%\s*$/i;
+
+function splitDescriptionAbv(value) {
+  const text = String(value || "").trim();
+  const match = text.match(DESCRIPTION_ABV_PATTERN);
+
+  if (!match) {
+    return { description: text, abv: "" };
+  }
+
+  return {
+    description: text.slice(0, match.index).trim(),
+    abv: match[1],
+  };
+}
+
+function normalizeAbvValue(value) {
+  const text = String(value ?? "").trim();
+  const match = text.match(/^(?:alc\.?\s*)?(\d+(?:\.\d+)?)\s*%?$/i);
+
+  return match ? match[1] : "";
+}
+
+function isFoodCategory(name, code) {
+  const nameToken = normalizeCategoryToken(name);
+  const codeToken = normalizeCategoryToken(code);
+
+  return [nameToken, codeToken].some(
+    (token) =>
+      token === "food" ||
+      token === "foods" ||
+      token.includes("푸드") ||
+      token.includes("food")
+  );
+}
+
 function readMenuFile(path) {
   if (!path || !existsSync(path)) {
     console.error(`메뉴 파일을 찾을 수 없어요: ${path || "(없음)"}`);
@@ -397,15 +434,19 @@ function readMenuFile(path) {
     const rawDescription = String((raw && raw.description) || "").trim();
     const explicitSubtitle = String((raw && raw.subtitle) || "").trim();
     const splitDescription = splitProductDescription(rawDescription);
+    const parsedDescription = splitDescriptionAbv(
+      explicitSubtitle ? rawDescription : splitDescription.description
+    );
+    const abv =
+      normalizeAbvValue(raw && raw.abv) || parsedDescription.abv;
 
     items.push({
       name,
       key,
       categoryNames,
       subtitle: explicitSubtitle || splitDescription.subtitle,
-      description: explicitSubtitle
-        ? rawDescription
-        : splitDescription.description,
+      description: parsedDescription.description,
+      abv,
       ingredients: Array.isArray(raw && raw.ingredients)
         ? raw.ingredients
             .map((entry) => String(entry || "").trim())
@@ -544,6 +585,14 @@ function buildPlan(menu, existingCategories, existingProducts) {
     });
   }
 
+  function itemIsFood(item) {
+    return item.categoryNames.some((categoryName) => {
+      const meta = categoryMetaByKey.get(normalizeName(categoryName));
+
+      return isFoodCategory(categoryName, meta ? meta.code : "");
+    });
+  }
+
   if (RECIPES_ONLY) {
     const updatedItems = [];
 
@@ -677,6 +726,7 @@ function buildPlan(menu, existingCategories, existingProducts) {
 
     const existing = productByName.get(item.key);
     const jabaekjuEligible = itemSupportsJabaekju(item);
+    const itemAbv = itemIsFood(item) ? "" : item.abv;
 
     if (!existing) {
       newItems.push({
@@ -694,6 +744,7 @@ function buildPlan(menu, existingCategories, existingProducts) {
         sort_order: sortOrder,
         option_groups: resolveOptionGroups(item, [], jabaekjuEligible),
         recipe_info: recipeInfo,
+        menu_print: itemAbv ? { abv: itemAbv } : {},
       });
       continue;
     }
@@ -738,6 +789,19 @@ function buildPlan(menu, existingCategories, existingProducts) {
     if (String(existing.description || "").trim() !== item.description) {
       patch.description = item.description;
       changes.push("설명 변경");
+    }
+
+    const currentMenuPrint =
+      existing.menu_print &&
+      typeof existing.menu_print === "object" &&
+      !Array.isArray(existing.menu_print)
+        ? existing.menu_print
+        : {};
+    const currentAbv = String(currentMenuPrint.abv || "").trim();
+
+    if (itemAbv && currentAbv !== itemAbv) {
+      patch.menu_print = { ...currentMenuPrint, abv: itemAbv };
+      changes.push(`도수 ${currentAbv || "(없음)"} → ${itemAbv}%`);
     }
 
     if (item.recipeInfo) {
@@ -1005,7 +1069,7 @@ async function main() {
   );
   const existingProducts = await fetchRows(
     "products",
-    "id,product_name,subtitle,description,base_price,stock,category_id,category_ids,is_active,sort_order,deleted_at,recipe_text,recipe_info,option_groups"
+    "id,product_name,subtitle,description,base_price,stock,category_id,category_ids,is_active,sort_order,deleted_at,recipe_text,recipe_info,option_groups,menu_print"
   );
 
   const plan = buildPlan(menu, existingCategories, existingProducts);

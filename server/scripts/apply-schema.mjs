@@ -262,6 +262,8 @@ export function schemaFiles(log = null) {
     join(serverRoot, "sql", "menu_print_receipts.sql"),
     // product_subtitle.sql: 상품 description 의 소제목(재료)과 본설명 분리.
     join(serverRoot, "sql", "product_subtitle.sql"),
+    // menu_print_abv.sql: description 끝의 "Alc N%"를 menu_print.abv 로 분리.
+    join(serverRoot, "sql", "menu_print_abv.sql"),
   ];
 }
 
