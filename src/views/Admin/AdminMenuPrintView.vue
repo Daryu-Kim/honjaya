@@ -293,6 +293,7 @@ const previewRoot = ref(null);
 const isPaginating = ref(false);
 const paginatedPages = ref([]);
 let paginationRun = 0;
+const FONT_WAIT_TIMEOUT_MS = 2500;
 
 const categorySummary = computed(() =>
   buildMenuPrintCategorySummary({
@@ -382,10 +383,18 @@ async function paginatePreview() {
   if (run !== paginationRun) return;
 
   if (typeof document !== "undefined" && document.fonts?.ready) {
+    let timerId = null;
     try {
-      await document.fonts.ready;
+      await Promise.race([
+        document.fonts.ready,
+        new Promise((resolve) => {
+          timerId = setTimeout(resolve, FONT_WAIT_TIMEOUT_MS);
+        }),
+      ]);
     } catch (error) {
       console.warn("메뉴판 폰트 로딩 대기 실패:", error);
+    } finally {
+      if (timerId) clearTimeout(timerId);
     }
   }
   if (run !== paginationRun) return;
@@ -1261,6 +1270,22 @@ onBeforeUnmount(() => {
     height: 297mm !important;
     max-height: 297mm !important;
     margin: 0 !important;
+    background-color: #f4efe6 !important;
+    background-image: radial-gradient(
+        ellipse at 18% 12%,
+        rgba(255, 252, 245, 0.72),
+        transparent 52%
+      ),
+      radial-gradient(
+        ellipse at 82% 88%,
+        rgba(212, 196, 170, 0.22),
+        transparent 55%
+      ),
+      radial-gradient(
+        ellipse at center,
+        transparent 58%,
+        rgba(159, 137, 110, 0.24) 100%
+      ) !important;
     box-shadow: none !important;
     overflow: hidden !important;
     break-after: page;
